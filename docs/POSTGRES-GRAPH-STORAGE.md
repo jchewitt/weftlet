@@ -10,7 +10,7 @@ Install the optional JavaScript driver alongside the toolkit on the host that ru
 npm install @weftlet/toolkit postgres@3
 ```
 
-Supply `WEFTLET_POSTGRES_URL` through the server's secret manager. Use a certificate-verified TLS connection for remote PostgreSQL, for example with `sslmode=verify-full` and a trusted server CA. The viewer and MCP clients use the Weftlet HTTP endpoint. Only the service and importer need database access.
+Supply `WEFTLET_POSTGRES_URL` through the server's secret manager. Remote connections verify the server certificate and hostname by default. Use `sslmode=verify-full` to state this explicitly. For a private CA, set `NODE_EXTRA_CA_CERTS` to its certificate file before starting Node. Plaintext connections are available on loopback. The adapter rejects weaker remote SSL modes, including `sslmode=require`. The viewer and MCP clients use the Weftlet HTTP endpoint. Only the service and importer need database access.
 
 ```sh
 # Once per database, using a role with schema creation privileges
