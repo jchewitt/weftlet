@@ -20,7 +20,32 @@ The storage engine builds and persists its own indexes at ingestion. Publish the
 
 The service sends bounded neighborhood and fact queries to persistent indexes. Keep Weftlet's authority interpretation, task-specific ranking and deterministic continuation in the API. Persist the query projections required for ranking when profiling shows they are needed. Prove parity using complete assertions, ordered pages, remaining coverage and truncation. A warm in-process index alone cannot qualify the hosted backend.
 
-**Next experiment.** Use a native RDF store behind the existing read contract for a cited incoming/outgoing neighborhood. Restart the API with an empty process cache. Prove identical results for two generations with overlapping IDs, historical continuation during a head switch, and no full-generation read on the request path. Measure a cold query at representative volume, then extend to paths and ranked impact. Compare a separate Fuseki/TDB2 endpoint, embedded Oxigraph and an optional PostgreSQL-native RDF extension against deployment and query needs before committing to a default. Teams can keep filesystem snapshots for local use and offline exchange.
+### Implementation order
+
+Fuseki with the TDB2 storage engine is the first shared-service implementation. Both open-source self-hosting and the future managed product will use the same graph read contract. Each slice below has its own acceptance test.
+
+| Slice | Deliverable | Test before advancing |
+| --- | --- | --- |
+| 1. Persisted neighborhood | Define backend operations for selecting a pinned generation, fetching an assertion and fetching a bounded incoming/outgoing neighborhood. Implement the first reader against Fuseki. | Cold-start the API against an existing dataset. Follow the same node in the viewer and in a fresh MCP client. Check exact fact IDs, direction, citations, authority and continuation against the filesystem reader. Instrument the request to detect any full-generation scan or reload. |
+| 2. Publication and history | Stage and verify a generation, publish it under an immutable ID, then atomically advance the repository/scope pointer. Bind cursors to their original generation and digest. | Publish two generations with overlapping assertion IDs and changed evidence. Exercise retry, interrupted import, competing publishers, rollback and an in-flight historical page. Verify repository isolation. |
+| 3. Paths and impact | Implement catalog, path and ranked impact reads against durable indexes. A backend can maintain additional projections during ingestion. | Run the existing bounded retrieval cases across backends, including the cross-domain worker and exact-owner intent cases. Check ordering, truncation, missing evidence, counts and provenance. Measure first and repeated query latency under concurrent viewer/MCP traffic. |
+| 4. Volume management and deployment | Provide an operator usage report, configurable history retention and a tested Compose example suitable for Portainer. Run Fuseki on a private service network with its data directory on a persistent volume. Only the Weftlet API needs user-facing ingress. | Publish beyond the history allowance, restart both services, inspect allocated bytes, exercise a nearly full volume, and restore a backup to a fresh volume. Confirm that the last valid generation remains queryable through the viewer and MCP. |
+
+Keep the interface in graph terms. A backend must be able to publish and read an isolated generation and satisfy bounded reads with the same evidence semantics. PostgreSQL is an optional candidate for a directly queryable implementation. A SQL-backed adapter can persist indexed endpoints and predicates or use a qualified native RDF extension. SQL Server, MySQL and embedded Oxigraph can be evaluated independently as users need them. Filesystem snapshots continue to support local work and offline exchange.
+
+### How much storage to provision
+
+The [local history policy](guides/CACHE-HISTORY.md) manages local cache objects. A 10 GiB local target does not set the size of the hosted volume. Configure hosted retention separately, with a byte target for eligible history and an explicit indefinite option. Report current generations per active scope, rollback generations, pins, active reads and eligible history. If protected generations exceed the target, report their sizes and reasons. A history target must preserve the full current graph and its evidence coverage.
+
+Start with independently indexed generations for reliable isolation. Measure the **steady footprint** of retained generations and persistent query projections using allocated volume bytes. For **peak capacity**, add the largest concurrently staged imports and their working files, journal or compaction overhead, any local backup/export copies and a free-space reserve. Count only files on that volume and measure concurrent operations that the deployment actually allows. An N-Quads upload size or a local JSON snapshot size alone cannot predict either number. If space is insufficient, stop publication safely and leave the old head available.
+
+| Operator question | Qualification measurement |
+| --- | --- |
+| What occupies disk after publishing one generation? | Measure an empty volume, then the settled volume after import and restart. Record facts, quads, export bytes, apparent file lengths and filesystem-allocated bytes. |
+| How expensive is history? | Publish a representative successor with small source changes. Keep both generations, then run beyond the configured retention window. Attribute protected bytes to heads, rollback, pins and active readers. Measure actual volume use after retirement and after any required compaction. |
+| How much headroom do we need? | Sample used and available volume bytes during upload, bulk load, indexing, head switch, backup and maintenance. Exercise interrupted staging and low free space. Record the maximum observed peak separately from steady usage. |
+
+The [public sizing probe](VALIDATION.md#fusekitdb2-storage-sizing-probe) supplies a small two-generation baseline. Before recommending a TradePilot volume size, repeat this measurement with a representative complete graph and its successor on the intended storage class. A consumer can report just counts and byte totals.
 
 **1.0 qualification.** Use one immutable snapshot for the local viewer, self-hosted viewer and MCP. Follow a product rule to a method, an incoming caller and its citation. Compare complete fact objects and traversal directions, then follow a cross-domain handoff without treating it as a runtime call. Record results at consumer scale. TradePilot can independently replay the 0.15.0 retrieval change now.
 
