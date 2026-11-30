@@ -4131,3 +4131,9 @@ results. Private-cache replay and release publication are separate.
 ## Native retention and compiler qualification after 0.12.0
 
 At `26bec538752a31958cc7cf093064a415db610ee8`, real openCAESAR and direct RDF on hosted Ubuntu and direct RDF on hosted Windows NTFS passed the six-generation retention test. Both filesystems also passed legacy index migration and historical export/import. An isolated Linux filesystem reported actual ENOSPC while preserving the published graph and index. The [assessment](assessments/history-plateau.md#hosted-results) lists exact allocation measurements, the run artifacts and the remaining consumer replay.
+
+### November 30, 2026 — agent-first Fuseki gate
+
+Two strictly hydrated public commits at 15,537 assertions each passed the [Fuseki 5.6.0 agent read qualification](../scripts/agent-read-study/README.md). The first 12 impact results contained all four cited steps from the changed producer symbol, through an emitted and consumed contract, to the worker symbol. At depth four and two traversal steps per page, three path pages returned the four exact proof bodies. Impact, path, neighborhood and exact-fact responses matched the filesystem reader, including scope, authority, order and continuation. Chromium opened the same consumer assertion that a fresh stdio MCP client retrieved.
+
+Publishing B between A’s pages, a fresh B read, an explicit A reader restart, an unknown symbol and three isolated integrity/availability controls passed. In this single shared-host run the first MCP impact scan took 18,923 ms and transferred 5,185 complete records from Fuseki for 5,185 reachable facts. Native traversal also read compact topology. This is a correctness pass. Broad-query latency, concurrency, project authorization and safe retirement under active pins still need qualification before deployment.

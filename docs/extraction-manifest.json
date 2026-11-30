@@ -325,7 +325,7 @@
       "destinationPath": "src/index.ts",
       "sourceSha256": "a3545649f67fc0bf0496298e3f1dca1e91aa7cb68ec112c34b99a5785fa83f3c",
       "modified": true,
-      "destinationSha256": "eea54569189cdff06f390b91545b751784db3874c6065d020e38d83eed8ad293"
+      "destinationSha256": "84981681fb64f3631986b98e3d8d4bcb05e32113e4cffcdeb22ebee01d2ad1ce"
     },
     {
       "sourcePath": "tools/context-graph/src/mcp-facade.ts",
@@ -395,7 +395,7 @@
       "destinationPath": "src/graph/query.ts",
       "sourceSha256": "4d67f87ca660cefe9686fb5b775f86a997a25d539819ea81d321c8bd1e0aaa39",
       "modified": true,
-      "destinationSha256": "858023914be06ca4a3e574b44f643f5f3fba0e18af4de96eed84298e0966972a"
+      "destinationSha256": "0d1800ba5302d5efe87843971bcef01a59b55b7d7cbf15f0a3d1d99064354a91"
     },
     {
       "sourcePath": "tools/context-graph/src/request.test.ts",
@@ -937,6 +937,12 @@
     "reviewed-licenses.json",
     "runtime-check.d.mts",
     "runtime-check.mjs",
+    "scripts/agent-read-study/README.md",
+    "scripts/agent-read-study/fixture.ts",
+    "scripts/agent-read-study/qualify.ts",
+    "scripts/agent-read-study/reader.ts",
+    "scripts/agent-read-study/serve.ts",
+    "scripts/agent-read-study/stage.py",
     "scripts/benchmark-explorer-index.ts",
     "scripts/benchmark-shacl.mjs",
     "scripts/build-explorer.mjs",

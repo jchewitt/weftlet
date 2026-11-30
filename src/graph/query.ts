@@ -181,15 +181,26 @@ export class SnapshotImpactQueryService implements ImpactQueryService {
     if (!saved)
       throw new Error('No graph snapshot is available; run context-graph hydrate first');
     const snapshot = { ...saved, facts: await new RdfEvidenceGraph(saved).facts() };
-    return SnapshotImpactQueryService.scanFacts(snapshot, request, maxFacts, this.renderer);
+    return ImpactScan.scanFacts(snapshot, request, maxFacts, this.renderer);
   }
 
   static scanIndex(index: SnapshotEvidenceIndex, request: ImpactScanRequest): ContextPack {
     if (request.snapshotId !== index.snapshot.manifest.snapshotId) throw Error('Impact scan must use the pinned snapshot');
-    return this.scanFacts(index.snapshot, request, boundedFactLimit(request.maxFacts), new MarkdownContextPackRenderer());
+    return ImpactScan.scanFacts(index.snapshot, request, boundedFactLimit(request.maxFacts), new MarkdownContextPackRenderer());
   }
 
-  private static scanFacts(snapshot: GraphSnapshot, request: ImpactScanRequest, maxFacts: number, renderer: ContextPackRenderer): ContextPack {
+}
+
+// Storage callers supply every reachable fact in generation order and the whole-generation summaries.
+type ImpactSummary = { code: SnapshotEvidenceIndex['code']; declaredCapabilities: ReadonlySet<string> };
+export function scanImpactCandidates(snapshot: GraphSnapshot, request: ImpactScanRequest, summary: ImpactSummary): ContextPack {
+  if (snapshot.manifest.snapshotId !== request.snapshotId) throw Error('Impact scan must use the pinned snapshot');
+  return ImpactScan.scanFacts(snapshot, request, boundedFactLimit(request.maxFacts), new MarkdownContextPackRenderer(), summary);
+}
+
+class ImpactScan {
+  static scanFacts(snapshot: GraphSnapshot, request: ImpactScanRequest, maxFacts: number, renderer: ContextPackRenderer,
+    summary?: ImpactSummary): ContextPack {
     const maxDepth = request.maxDepth ?? 32;
     if (!Number.isInteger(maxDepth) || maxDepth < 1 || maxDepth > 128) {
       throw new Error('maxDepth must be an integer between 1 and 128');
@@ -275,7 +286,7 @@ export class SnapshotImpactQueryService implements ImpactQueryService {
     const facts = allBalanced.slice(offset, offset + maxFacts);
     const pageIds = new Set(facts.map(f => f.id));
     const shownHandoffs = handoffs.filter(path => path.steps.every(step => pageIds.has(step.factId)));
-    const coverage = coverageForFacts(facts, snapshot);
+    const coverage = coverageForFacts(facts, snapshot, summary?.code);
     const nextOffset = offset + facts.length;
     const continuation = nextOffset < allBalanced.length ? Buffer.from(JSON.stringify({
       snapshot: snapshot.manifest.snapshotId, digest: snapshot.manifest.contentDigest,
@@ -298,7 +309,7 @@ export class SnapshotImpactQueryService implements ImpactQueryService {
         (!terms.length ||
           terms.some((term) => item.capability?.includes(term) || item.operation?.includes(term))),
     );
-    const declaredCapabilityIds = new Set(
+    const declaredCapabilityIds = summary?.declaredCapabilities ?? new Set(
       snapshot.facts
         .filter(isDeclaredFact)
         .flatMap((fact) => [fact.subject, fact.object])

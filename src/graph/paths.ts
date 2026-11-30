@@ -1,10 +1,10 @@
 import { snapshotContext } from './snapshot-context.js';
-import type { GraphPathQueryService, GraphPaths, GraphPathsRequest, SnapshotStore } from '@weftlet/core';
+import type { GraphPathQueryService, GraphPaths, GraphPathsRequest, SnapshotStore, GraphFact, GraphSnapshot, CodeCoverageOverview } from '@weftlet/core';
 import { SnapshotIndexReader } from './snapshot-index.js';
-import { coverageForFacts } from './coverage.js';
+import { pageCoverageForFacts } from './coverage-facts.js';
 import { selectDiagnostics } from './diagnostics.js';
 import { parseGraphPathsRequest } from './path-request.js';
-import { searchEvidencePaths } from './path-search.js';
+import { searchEvidencePaths, type PathEdge } from './path-search.js';
 import { renderGraphPaths } from './paths-renderer.js';
 
 export const GRAPH_PATHS_VERSION = 'simple-evidence-paths-v3';
@@ -30,9 +30,6 @@ export class SnapshotGraphPathService implements GraphPathQueryService {
     const request = parseGraphPathsRequest(input);
     const index = await this.indexes.read(request.snapshotId);
     const saved = index.snapshot, all = saved.facts;
-    const { continuation, ...query } = request;
-    const binding = index.binding(GRAPH_PATHS_VERSION, query);
-    const offset = continuationOffset(continuation, binding);
     const selected = all.filter(fact => !request.predicates.length || request.predicates.includes(fact.predicate));
     const edges = selected.flatMap(fact => {
       const forward = { id: fact.id, from: fact.subject.id, to: fact.object.id };
@@ -41,23 +38,39 @@ export class SnapshotGraphPathService implements GraphPathQueryService {
         ? [forward] : [forward, reverse];
     });
     const nodes = new Set(index.adjacency.keys());
-    const result = searchEvidencePaths(edges, request.fromNodeId, request.toNodeId, { ...request, offset }, nodes);
-    const factIds = new Set(result.paths.flatMap(path => path.factIds));
-    const facts = all.filter(fact => factIds.has(fact.id));
-    const endpoint = (nodeId: string) => ({ nodeId, status: nodes.has(nodeId) ? 'present' as const : 'absent-from-snapshot' as const });
-    const next = !result.search.exhaustedWithinDepth && result.search.stopReason !== 'search-limit'
-      ? Buffer.from(JSON.stringify({ version: GRAPH_PATHS_VERSION, binding, offset: result.search.totalSteps })).toString('base64url') : undefined;
-    const manifest = saved.manifest;
-    const plain: Omit<GraphPaths, 'markdown'> = {
-      snapshot: snapshotContext(manifest),
-      endpoints: { from: endpoint(request.fromNodeId), to: endpoint(request.toNodeId) },
-      paths: result.paths, facts, coverage: coverageForFacts(facts, saved, index.code),
-      diagnostics: selectDiagnostics(saved, {}, facts, [], [], new Set([request.fromNodeId, request.toNodeId,
-        ...facts.flatMap(fact => [fact.subject.id, fact.object.id])])),
-      search: { version: GRAPH_PATHS_VERSION, order: 'shortest-first-target-first', direction: request.direction,
-        predicates: request.predicates, maxDepth: request.maxDepth, maxPaths: request.maxPaths, maxSteps: request.maxSteps,
-        ...result.search, ...(next ? { continuation: next } : {}) }, frontier: result.frontier,
-    };
-    return { ...plain, markdown: renderGraphPaths(plain) };
+    return projectedPaths(request, { edges, nodes, saved, code: index.code,
+      binding: query => index.binding(GRAPH_PATHS_VERSION, query),
+      facts: async ids => all.filter(fact => ids.has(fact.id)) });
   }
+}
+
+/** Storage supplies compact edges and resolves only the proof records selected by the path search. */
+export async function projectedPaths(request: ReturnType<typeof parseGraphPathsRequest>, projection: {
+  edges: readonly PathEdge[]; nodes: ReadonlySet<string>; saved: Pick<GraphSnapshot, 'manifest' | 'unresolved' | 'diagnostics'>;
+  code: CodeCoverageOverview; binding(query: unknown): string; facts(ids: ReadonlySet<string>): Promise<readonly GraphFact[]>;
+}): Promise<GraphPaths> {
+  const { edges, nodes, saved } = projection;
+  const { continuation, ...query } = request;
+  const binding = projection.binding(query);
+  const offset = continuationOffset(continuation, binding);
+  const result = searchEvidencePaths(edges, request.fromNodeId, request.toNodeId, { ...request, offset }, nodes);
+  const factIds = new Set(result.paths.flatMap(path => path.factIds));
+  const facts = await projection.facts(factIds);
+  const resolved = new Set(facts.map(fact => fact.id));
+  if (facts.length !== factIds.size || [...factIds].some(id => !resolved.has(id))) throw Error('Incomplete path proof');
+  const endpoint = (nodeId: string) => ({ nodeId, status: nodes.has(nodeId) ? 'present' as const : 'absent-from-snapshot' as const });
+  const next = !result.search.exhaustedWithinDepth && result.search.stopReason !== 'search-limit'
+    ? Buffer.from(JSON.stringify({ version: GRAPH_PATHS_VERSION, binding, offset: result.search.totalSteps })).toString('base64url') : undefined;
+  const manifest = saved.manifest;
+  const plain: Omit<GraphPaths, 'markdown'> = {
+    snapshot: snapshotContext(manifest),
+    endpoints: { from: endpoint(request.fromNodeId), to: endpoint(request.toNodeId) },
+    paths: result.paths, facts, coverage: pageCoverageForFacts(facts, projection.code),
+    diagnostics: selectDiagnostics(saved, {}, facts, [], [], new Set([request.fromNodeId, request.toNodeId,
+      ...facts.flatMap(fact => [fact.subject.id, fact.object.id])])),
+    search: { version: GRAPH_PATHS_VERSION, order: 'shortest-first-target-first', direction: request.direction,
+      predicates: request.predicates, maxDepth: request.maxDepth, maxPaths: request.maxPaths, maxSteps: request.maxSteps,
+      ...result.search, ...(next ? { continuation: next } : {}) }, frontier: result.frontier,
+  };
+  return { ...plain, markdown: renderGraphPaths(plain) };
 }
