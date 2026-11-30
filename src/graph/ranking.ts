@@ -1,6 +1,6 @@
 import type { GraphFact, GraphNode } from '@weftlet/core';
 import { stableJson } from '../infrastructure/util.js';
-import { impactRankingSignals } from './impact-signals.js';
+import { impactRankingSignals, type CallSignalReader } from './impact-signals.js';
 import { orderImpactRows } from './impact-order.js';
 import { sharedSymbolAffinity } from './impact-affinity.js';
 import { interleaveAffinity } from './impact-affinity-order.js';
@@ -35,9 +35,9 @@ export interface RankedImpactFact { readonly fact: GraphFact; readonly score: nu
 /** Order an already bounded reachable set. No facts are pruned and no authority is changed. */
 export function rankImpactFacts(
   facts: readonly GraphFact[], direct: readonly GraphFact[], anchorTerms: readonly string[],
-  focus: readonly string[],
+  focus: readonly string[], callSignal?: CallSignalReader,
 ): readonly RankedImpactFact[] {
-  const signals = impactRankingSignals(facts, anchorTerms);
+  const signals = impactRankingSignals(facts, anchorTerms, callSignal);
   const costs = new Map(facts.map(fact => [fact, signals.penalty(fact)]));
   const cost = (fact: GraphFact, forward: boolean) => Math.max(edgeCost(fact, forward), costs.get(fact)!);
   const adjacent = new Map<string, { to: string; cost: number }[]>();

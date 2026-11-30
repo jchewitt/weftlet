@@ -4137,3 +4137,17 @@ At `26bec538752a31958cc7cf093064a415db610ee8`, real openCAESAR and direct RDF on
 Two strictly hydrated public commits at 15,537 assertions each passed the [Fuseki 5.6.0 agent read qualification](../scripts/agent-read-study/README.md). The first 12 impact results contained all four cited steps from the changed producer symbol, through an emitted and consumed contract, to the worker symbol. At depth four and two traversal steps per page, three path pages returned the four exact proof bodies. Impact, path, neighborhood and exact-fact responses matched the filesystem reader, including scope, authority, order and continuation. Chromium opened the same consumer assertion that a fresh stdio MCP client retrieved.
 
 Publishing B between A’s pages, a fresh B read, an explicit A reader restart, an unknown symbol and three isolated integrity/availability controls passed. In this single shared-host run the first MCP impact scan took 18,923 ms and transferred 5,185 complete records from Fuseki for 5,185 reachable facts. Native traversal also read compact topology. This is a correctness pass. Broad-query latency, concurrency, project authorization and safe retirement under active pins still need qualification before deployment.
+
+
+### November 30, 2026 — Fuseki impact reader implementation
+
+Two public, two-generation Fuseki 5.6.0/TDB2 runs on Linux used real TypeScript indexing, strict hydration, stdio MCP and Chromium. The first repeated the previous fixture at the same two commits. The second added twelve local caller modules. Both held depth at three and the returned page at twelve assertions.
+
+| Facts per generation | Reachable | Complete proofs fetched for first page | First impact latency | First query response bytes | Two concurrent warm pages, elapsed / response bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 15,537 | 5,185 | 12 | 886 ms | 3,169,386 | 328 ms / 43,485 |
+| 31,194 | 10,404 | 12 | 1,689 ms | 6,915,945 | 991 ms / 44,055 |
+
+The prior reader used 18,923 ms and fetched 5,185 complete proof bodies for the first row’s query. The new cold reads include 51 and 101 ranking blocks respectively (3,136,776 and 6,870,448 base64 literal bytes). Response bytes count decoded SPARQL bodies during each request window. The two warm requests each returned twelve full proofs and reused all blocks. On a restarted reader, two simultaneous cold requests also shared the verified index. These single shared-host observations do not measure sustained throughput or peak resident memory.
+
+Both filesystem comparisons matched the complete ordered MCP responses, including all four cross-domain steps, source authority, citations, coverage and continuation. The browser opened the same consumer proof. Both runs passed historical paging after head advancement, three bounded path pages with four proof bodies, and the missing-body, missing-edge and retired-generation checks. [Reproduction and scope](../scripts/agent-read-study/README.md)

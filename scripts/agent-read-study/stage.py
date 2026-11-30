@@ -6,7 +6,7 @@ import sys
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "generation-study"))
-from layout import PREFIX, generation, iri, literal, pack, rows
+from layout import PREFIX, generation, literal, rows
 from run import batches, post, restore
 
 
@@ -38,12 +38,14 @@ def stage(endpoint, directory):
         projection = json.loads((directory / (tag + "-projection.json")).read_bytes())
         graph = generation(snapshot)
         db.write(rows(snapshot, True, known))
-        db.write(f"{iri('body', pack(f, snapshot['manifest'], True)[0])} w:search {literal(search)} ."
-                 for f, search in zip(snapshot["facts"], projection["search"], strict=True))
+        for block in projection["summary"]["impactIndex"]["blocks"]:
+            digest = block["digest"]
+            data = (directory / (digest + ".rank")).read_text()
+            db.write([f"GRAPH {graph} {{ <urn:weftlet:rank:{digest}> <urn:weftlet:rank:block> {literal(data)} }}"])
         # Full record reconstruction verifies the staged generation before the publication marker.
         restore(db, snapshot, True)
         summary = projection["summary"]
-        db.write([f"GRAPH {graph} {{ {graph} w:summary {literal(json.dumps(summary))} ; w:digest {literal(summary['digest'])} }}"])
+        db.write([f"GRAPH {graph} {{ {graph} w:rankDigest {literal(projection['rankDigest'])} ; w:summary {literal(json.dumps(summary))} ; w:digest {literal(summary['digest'])} }}"])
 
 
 if __name__ == "__main__":
