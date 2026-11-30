@@ -9,7 +9,7 @@ import { selectNeighborhoodFacts, neighborhoodFrontier } from './neighborhood-pr
 
 export const GRAPH_NEIGHBORHOOD_VERSION = 'exact-neighborhood-v2';
 
-function pageOffset(token: string | undefined, binding: string, length: number, pageSize: number): number {
+export function neighborhoodPageOffset(token: string | undefined, binding: string, length: number, pageSize: number): number {
   if (token === undefined) return 0;
   let value: { version?: unknown; binding?: unknown; offset?: unknown };
   try {
@@ -24,6 +24,12 @@ function pageOffset(token: string | undefined, binding: string, length: number, 
   if (!Number.isSafeInteger(value.offset) || Number(value.offset) < 1 || Number(value.offset) >= length ||
       Number(value.offset) % pageSize !== 0) throw new Error('Invalid graph.neighbors continuation offset');
   return Number(value.offset);
+}
+
+export function neighborhoodContinuation(binding: string, end: number, total: number) {
+  return end < total ? Buffer.from(JSON.stringify({
+    version: GRAPH_NEIGHBORHOOD_VERSION, binding, offset: end,
+  })).toString('base64url') : undefined;
 }
 
 /** One-hop, exact-ID exploration over the same lossless RDF projection as impact.scan. */
@@ -41,12 +47,10 @@ export class SnapshotGraphExplorationService implements GraphExplorationService 
     // Bind to actual projected facts too: even a corrupt store reusing a manifest digest
     // must not silently turn a saved continuation into a different neighborhood/frontier.
     const binding = index.binding(GRAPH_NEIGHBORHOOD_VERSION, query);
-    const offset = pageOffset(request.continuation, binding, selected.length, request.maxFacts);
+    const offset = neighborhoodPageOffset(request.continuation, binding, selected.length, request.maxFacts);
     const facts = selected.slice(offset, offset + request.maxFacts);
     const end = offset + facts.length;
-    const next = end < selected.length ? Buffer.from(JSON.stringify({
-      version: GRAPH_NEIGHBORHOOD_VERSION, binding, offset: end,
-    })).toString('base64url') : undefined;
+    const next = neighborhoodContinuation(binding, end, selected.length);
     const manifest = saved.manifest;
     const plain: Omit<GraphNeighborhood, 'markdown'> = {
       snapshot: snapshotContext(manifest),
