@@ -2,6 +2,8 @@
 
 **Decision for the first read slice.** Keep the Weftlet API and cursor contract independent of the storage engine. Use Apache Jena Fuseki/TDB2 as the Apache-licensed baseline. Evaluate Fluree as a temporal backend for immutable historical reads. Consider GraphDB for teams that already operate it or need enterprise RDF administration and reasoning.
 
+**Two-generation storage gate.** Both engines reconstructed and restored complete saved evidence. Separating assertion content from generation membership cut successor upload bytes by 43.4%. Proceed with one Fuseki hosted-reader integration and retain Fluree as the temporal alternative. The disk and retention results differ materially across the two engines. [Measurements and next gate](GENERATION-STORAGE-STUDY.md)
+
 ### Decision before selecting a production default
 
 Weftlet owns the public snapshot ID, repository/scope, evidence digest and continuation contract. Map that identity to an opaque backend generation handle, such as an immutable dataset or a ledger commit. Keep storage-specific handles out of public node IDs and client APIs. A single logical publication can span several backend transactions. Keep staged writes private until validation and an atomic head update succeed.
