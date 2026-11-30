@@ -7,6 +7,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { smokeRetentionRemoval } from './smoke-retention-removal.mjs';
@@ -540,6 +541,16 @@ for (const [format, marker] of [['html', '<!doctype html>'], ['dot', 'digraph Co
     consumer,
   );
   const installedRoot = join(consumer, 'node_modules', '@weftlet', 'toolkit');
+  // Follow the packed public declarations with the optional database driver unavailable.
+  const options = { module: ts.ModuleKind.NodeNext, noEmit: true, skipLibCheck: false };
+  const host = ts.createCompilerHost(options);
+  const fileExists = host.fileExists.bind(host);
+  host.fileExists = path => !/[\\/]node_modules[\\/]postgres[\\/]/.test(path) && fileExists(path);
+  const program = ts.createProgram([join(installedRoot, 'dist/index.d.ts')], options, host);
+  if (program.getSemanticDiagnostics().some(d => d.code === 2307 && ts.flattenDiagnosticMessageText(d.messageText, ' ').includes("'postgres'"))) {
+    throw Error('Packed public declarations require the optional PostgreSQL driver');
+  }
+
   const previewConfig = JSON.parse(await readFile(
     join(installedRoot, 'examples/generic-typescript/context-graph.config.json'), 'utf8',
   ));

@@ -1,3 +1,7 @@
+import { readPostgresSnapshot } from '../storage/postgres/snapshots.js';
+import type { SnapshotSelector } from '../storage/postgres/selector.js';
+import { withPostgres } from '../storage/postgres/connection.js';
+import { validDigest } from './delivery/contract.js';
 import { SnapshotImpactQueryService } from '../graph/query.js';
 import type { ImpactScanRequest } from '@weftlet/core';
 import { resolve } from 'node:path';
@@ -44,6 +48,15 @@ export async function createBundleExplorerService(directory: string, expectDiges
     };
     return buildExplorerService(store, id, []);
   });
+}
+
+export async function createPostgresExplorerService(selector: SnapshotSelector) {
+  if (!validDigest(selector.persistedGraphDigest)) throw Error('A trusted persisted graph SHA-256 is required');
+  const store: RevisionedSnapshotReader = {
+    read: async id => id === selector.snapshotId ? withPostgres(sql => readPostgresSnapshot(sql, selector)) : undefined,
+    readRevision: async id => id === selector.snapshotId ? selector.persistedGraphDigest : undefined,
+  };
+  return buildExplorerService(store, selector.snapshotId, []);
 }
 
 async function buildExplorerService(store: RevisionedSnapshotReader, snapshotId: string, roots: string[],

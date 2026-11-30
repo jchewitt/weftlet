@@ -1,15 +1,17 @@
 import { createHostedAccess } from '../visualization/hosted-access.js';
-import { createBundleExplorerService, createExplorerService } from '../application/explorer-service.js';
+import { createBundleExplorerService, createExplorerService, createPostgresExplorerService } from '../application/explorer-service.js';
 import { startExplorerServer } from '../visualization/explorer-server.js';
 import { exportExplorerReport } from '../application/explorer-export.js';
 
 function viewerArguments(args: readonly string[], operation: 'serve' | 'export') {
   const values = new Map<string, string>();
   const roots: string[] = [];
-  const flags = ['--config', '--snapshot', '--source-url-template', ...(operation === 'serve' ? ['--port', '--bundle', '--expect-digest', '--max-bytes', '--public-origin']
+  const flags = ['--config', '--snapshot', '--source-url-template', ...(operation === 'serve' ? ['--port', '--bundle', '--expect-digest', '--max-bytes', '--public-origin', '--repository', '--expect-graph-digest']
     : ['--node', '--output', '--depth', '--max-facts', '--max-nodes', '--max-bytes'])];
   for (let i = 2; i < args.length; i++) {
-    const flag = args[i]!, value = args[++i];
+    const flag = args[i]!;
+    if (operation === 'serve' && flag === '--postgres' && !values.has(flag)) { values.set(flag, 'true'); continue; }
+    const value = args[++i];
     if (!flags.includes(flag) || values.has(flag) || !value || value.startsWith('--')) throw new Error(`Invalid viewer argument: ${flag}`);
     if (flag === '--node') roots.push(value); else values.set(flag, value);
   }
@@ -19,6 +21,15 @@ function viewerArguments(args: readonly string[], operation: 'serve' | 'export')
 async function openViewerSource(values: Map<string, string>, operation: 'serve' | 'export', defaultConfig: () => string) {
   const bundle = values.get('--bundle'), digest = values.get('--expect-digest');
   const origin = values.get('--public-origin'), snapshotId = values.get('--snapshot');
+  const repositoryId = values.get('--repository'), persistedGraphDigest = values.get('--expect-graph-digest');
+  if (values.has('--postgres')) {
+    if (bundle || digest || values.has('--config') || values.has('--max-bytes') || !repositoryId || !snapshotId || !persistedGraphDigest) {
+      throw Error('viewer serve --postgres requires --repository, --snapshot and --expect-graph-digest');
+    }
+    const hostedAccess = origin ? createHostedAccess(origin, process.env.WEFTLET_VIEWER_TOKEN) : undefined;
+    return { service: await createPostgresExplorerService({ repositoryId, snapshotId, persistedGraphDigest }), hostedAccess };
+  }
+  if (repositoryId || persistedGraphDigest) throw Error('Database selectors require --postgres');
   if (bundle) {
     if (!digest || snapshotId || values.has('--config')) throw Error('viewer serve --bundle requires --expect-digest and selects its snapshot from the manifest; omit --config and --snapshot');
     const hostedAccess = origin ? createHostedAccess(origin, process.env.WEFTLET_VIEWER_TOKEN) : undefined;
