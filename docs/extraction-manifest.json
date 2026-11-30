@@ -108,7 +108,7 @@
       "destinationPath": "package.json",
       "sourceSha256": "a575dbb2fed8c554b95e8e9b3e03a0c21cab1be7249860bbebc18e046b2ff78d",
       "modified": true,
-      "destinationSha256": "44aa93e5b1597866c944fa459d08567304a3e3364d5672a3eb056ca6e7e5c876"
+      "destinationSha256": "f260ad0cd481c11724f70729bab530e92da3c812a2264199e779370735121470"
     },
     {
       "sourcePath": "tools/context-graph/packages/core/LICENSE",
@@ -192,7 +192,7 @@
       "destinationPath": "scripts/check-publication.mjs",
       "sourceSha256": "88692c21d34cef2d2e5b20c92ab3ec26cbe6336889dbb7b534c681ded7f466b2",
       "modified": true,
-      "destinationSha256": "213826022592641ab8b58736c7c749fc13b4df10d40ac759dd2a287448227565"
+      "destinationSha256": "2070ccefcb2c1b7b78669fd3ef4c88b2b84af4a96aee475a737621cf5b4c9615"
     },
     {
       "sourcePath": "tools/context-graph/scripts/generate-third-party-notices.mjs",
@@ -241,7 +241,7 @@
       "destinationPath": "src/interfaces/cli.ts",
       "sourceSha256": "c68f5f35a5325cc03811b0d4ffb6d58c31a9b4e6115fcb2c5e4fda9560a34714",
       "modified": true,
-      "destinationSha256": "81aa112095bab8daeceeeb3f3c3d41c593493b4421b2c35737564e93a94e6eff"
+      "destinationSha256": "1d7db94e9a3cb313c6432f8dc2d95c528838f9ffacbc6015723f00743fb9fd67"
     },
     {
       "sourcePath": "tools/context-graph/src/config.test.ts",
@@ -582,6 +582,7 @@
     ".changeset/checkout-independent-graph-service.md",
     ".changeset/config.json",
     ".changeset/hosted-read-mcp.md",
+    ".changeset/postgres-snapshot-storage.md",
     ".changeset/release-plan.json",
     ".changeset/versioned-graph-reads.md",
     ".github/workflows/check.yml",
@@ -677,6 +678,7 @@
     "docs/OWNER-INTENT-081-ACCEPTANCE.md",
     "docs/OWNER-INTENT-RETRIEVAL.md",
     "docs/PORTABLE-EXPLORER.md",
+    "docs/POSTGRES-GRAPH-STORAGE.md",
     "docs/PRE-1.0-BASELINE.md",
     "docs/PROVIDERS.md",
     "docs/README.md",
@@ -1050,6 +1052,7 @@
     "src/application/delivery/contract.ts",
     "src/application/delivery/export.ts",
     "src/application/delivery/import.ts",
+    "src/application/delivery/postgres.ts",
     "src/application/delivery/read-bundle.ts",
     "src/application/delivery/semantic.ts",
     "src/application/delivery/stored-json.ts",
@@ -1285,6 +1288,7 @@
     "src/interfaces/mapping-proposals.test.ts",
     "src/interfaces/mapping-proposals.ts",
     "src/interfaces/opencode-readiness.ts",
+    "src/interfaces/postgres.ts",
     "src/interfaces/request.ts",
     "src/interfaces/setup-assist.test.ts",
     "src/interfaces/setup-assist.ts",
@@ -1325,6 +1329,10 @@
     "src/storage/inspection/walk.ts",
     "src/storage/mapping-proposals.test.ts",
     "src/storage/mapping-proposals.ts",
+    "src/storage/postgres/connection.test.ts",
+    "src/storage/postgres/connection.ts",
+    "src/storage/postgres/selector.ts",
+    "src/storage/postgres/snapshots.ts",
     "src/storage/recovery/apply.ts",
     "src/storage/recovery/archive.ts",
     "src/storage/recovery/control-review.ts",

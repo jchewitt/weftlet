@@ -80,6 +80,51 @@ beforeAll(async () => {
 afterAll(async () => { if (root) await rm(root, { recursive: true, force: true }); });
 
 describe('verified snapshot delivery', () => {
+  it.skipIf(!process.env.WEFTLET_TEST_POSTGRES_URL)('PostgreSQL publishes verified generations atomically, restarts pinned reads, and exports equivalent RDF', async () => {
+    vi.stubEnv('WEFTLET_POSTGRES_URL', process.env.WEFTLET_TEST_POSTGRES_URL!);
+    try {
+      const { withPostgres } = await import('../src/storage/postgres/connection.js');
+      const { initializePostgres, readPostgresSnapshot, writePostgresSnapshot } = await import('../src/storage/postgres/snapshots.js');
+      const { importPostgresBundle, exportPostgresRdf } = await import('../src/application/delivery/postgres.js');
+      const { createPostgresExplorerService } = await import('../src/application/explorer-service.js');
+      const { RdfEvidenceGraph } = await import('../src/graph/rdf.js');
+      const directory = join(root, 'postgres-bundle'), id = snapshot.manifest.snapshotId;
+      const receipt = await exportSnapshot(configPath, { snapshotId: id, output: directory });
+      const selector = { repositoryId: snapshot.manifest.repositoryId, snapshotId: id, persistedGraphDigest: receipt.persistedGraphDigest };
+      await withPostgres(initializePostgres);
+      await expect(importPostgresBundle(directory, '0'.repeat(64))).rejects.toThrow('integrity');
+      const pair = await Promise.all([1, 2].map(() => importPostgresBundle(directory, receipt.manifestSha256)));
+      expect(pair.map(p => p.reused).sort()).toEqual([false, true]);
+      expect(await withPostgres(sql => readPostgresSnapshot(sql, selector))).toEqual(JSON.parse(JSON.stringify(snapshot)));
+      const file = await createExplorerService(configPath, id), db = await createPostgresExplorerService(selector);
+      const params = { snapshotId: id, nodeId: 'capability:search', maxFacts: 1 };
+      expect(await db.exploration.neighbors(params)).toEqual(await file.exploration.neighbors(params));
+      const old = { ...selector, repositoryId: selector.repositoryId + '-other' };
+      await expect(createPostgresExplorerService(old)).rejects.toThrow('No PostgreSQL snapshot');
+      await expect(createPostgresExplorerService({ ...selector, persistedGraphDigest: '0'.repeat(64) })).rejects.toThrow('pinned digest');
+      const output = join(root, 'postgres.nq');
+      await exportPostgresRdf(selector, output);
+      expect(await readFile(output, 'utf8')).toBe(await new RdfEvidenceGraph(JSON.parse(await readFile(join(directory, 'snapshot.json'), 'utf8'))).serialize());
+      await expect(exportPostgresRdf(selector, output)).rejects.toThrow('EEXIST');
+      // A failure after the generation insert must roll back the entire transaction.
+      const failed = { ...snapshot, manifest: { ...snapshot.manifest, snapshotId: id + '-failed' },
+        facts: [{ ...snapshot.facts[0]!, toJSON: () => { throw Error('interrupted write'); } }] };
+      await expect(withPostgres(sql => writePostgresSnapshot(sql, failed, selector.persistedGraphDigest))).rejects.toThrow('interrupted write');
+      await expect(createPostgresExplorerService({ ...selector, snapshotId: failed.manifest.snapshotId })).rejects.toThrow('No PostgreSQL snapshot');
+      const key = stableJsonDigest([selector.repositoryId, id]);
+      await withPostgres(async sql => {
+        const [saved] = await sql`SELECT record FROM weftlet_v1.assertions WHERE generation = ${key} AND ordinal = 0`;
+        try {
+          await sql`UPDATE weftlet_v1.assertions SET record = ${Buffer.from('{}')} WHERE generation = ${key} AND ordinal = 0`;
+          await expect(createPostgresExplorerService(selector)).rejects.toThrow('integrity mismatch');
+          expect(await db.exploration.neighbors(params)).toEqual(await file.exploration.neighbors(params));
+        } finally { await sql`UPDATE weftlet_v1.assertions SET record = ${saved!.record} WHERE generation = ${key} AND ordinal = 0`; }
+      });
+      const restarted = await createPostgresExplorerService(selector);
+      expect(await restarted.discovery.catalog({ snapshotId: id })).toEqual(await file.discovery.catalog({ snapshotId: id }));
+    } finally { vi.unstubAllEnvs(); }
+  }, 90000);
+
   it('serves only the pinned exported generation across clients and restarts without checkout metadata', async () => {
     const id = snapshot.manifest.snapshotId;
     const plain = join(root, 'hosted-bundle');

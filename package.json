@@ -125,6 +125,7 @@
     "eslint": "10.13.0",
     "jscpd": "5.4.1",
     "playwright-core": "1.65.0",
+    "postgres": "3.4.10",
     "tsx": "4.20.5",
     "vitest": "3.2.4"
   },
@@ -134,7 +135,8 @@
     "@typescript-eslint/parser": "8.72.0",
     "dependency-cruiser": "18.7.0",
     "eslint": "10.13.0",
-    "jscpd": "5.4.1"
+    "jscpd": "5.4.1",
+    "postgres": "^3.4.10"
   },
   "peerDependenciesMeta": {
     "dependency-cruiser": {
@@ -147,6 +149,9 @@
       "optional": true
     },
     "jscpd": {
+      "optional": true
+    },
+    "postgres": {
       "optional": true
     }
   }
