@@ -10,6 +10,18 @@ import { sourceLink } from './source-links.js';
 import { acceptsExplorerOrigin, type HostedAccess } from './hosted-access.js';
 import { explorerAssetsRoot } from './explorer-assets.js';
 
+/** The HTTP boundary needs a pinned identity and read operations. Each backend owns its indexes. */
+export interface ExplorerReadService {
+  snapshotIdentity: Pick<ExplorerService['index']['snapshot']['manifest'], 'snapshotId' | 'commitSha'>;
+  metadata: ExplorerService['metadata'];
+  pinned(): Promise<unknown>;
+  withOperation<T>(run: () => Promise<T>): Promise<T>;
+  impact: ExplorerService['impact'];
+  discovery: Pick<ExplorerService['discovery'], 'fact' | 'catalog'>;
+  exploration: Pick<ExplorerService['exploration'], 'neighbors'>;
+  paths: Pick<ExplorerService['paths'], 'paths'>;
+}
+
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']], ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/assets/app.js', ['app.js', 'text/javascript; charset=utf-8']], ['/assets/style.css', ['style.css', 'text/css; charset=utf-8']],
@@ -25,7 +37,8 @@ async function jsonBody(request: IncomingMessage): Promise<unknown> {
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-async function query(service: ExplorerService, value: unknown): Promise<unknown> {
+type ReadMethods = Omit<ExplorerReadService, 'snapshotIdentity'>;
+async function query(service: ReadMethods, snapshotId: string, value: unknown): Promise<unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a query object');
   const envelope = value as Record<string, unknown>;
   if (Object.keys(envelope).sort().join(',') !== 'method,params') throw new Error('Expected method and params');
@@ -38,7 +51,7 @@ async function query(service: ExplorerService, value: unknown): Promise<unknown>
   };
   if (typeof envelope.method !== 'string' || !Object.hasOwn(methods, envelope.method)) throw new Error('Unsupported read query');
   const params = envelope.params as { snapshotId?: unknown } | undefined;
-  if (!params || params.snapshotId !== service.index.snapshot.manifest.snapshotId) throw new Error('Query must use the pinned snapshot');
+  if (!params || params.snapshotId !== snapshotId) throw new Error('Query must use the pinned snapshot');
   return service.withOperation(async () => {
     await service.pinned();
     const result = await methods[envelope.method as keyof typeof methods](params);
@@ -48,11 +61,12 @@ async function query(service: ExplorerService, value: unknown): Promise<unknown>
 }
 
 /** Bind loopback in both modes. A hosted origin requires authenticated reads on every route. */
-export async function startExplorerServer(service: ExplorerService, options: { port?: number; assetsRoot?: URL; sourceUrlTemplate?: string; hostedAccess?: HostedAccess } = {}) {
+export async function startExplorerServer(service: ExplorerReadService | ExplorerService, options: { port?: number; assetsRoot?: URL; sourceUrlTemplate?: string; hostedAccess?: HostedAccess } = {}) {
+  const identity = 'snapshotIdentity' in service ? service.snapshotIdentity : service.index.snapshot.manifest;
   const port = options.port ?? 4173;
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid viewer port');
   if (options.sourceUrlTemplate) sourceLink({ path: 'README.md', startLine: 1, endLine: 1,
-    commitSha: service.index.snapshot.manifest.commitSha, digest: '' }, options.sourceUrlTemplate);
+    commitSha: identity.commitSha, digest: '' }, options.sourceUrlTemplate);
   const assetsRoot = options.assetsRoot ?? explorerAssetsRoot();
   // Fail before announcing a URL if the installed package omitted browser assets.
   const assetBytes = new Map<string, Buffer>();
@@ -89,7 +103,7 @@ export async function startExplorerServer(service: ExplorerService, options: { p
       if (request.headers['content-type']?.split(';')[0] !== 'application/json') { send(response, 415, { error: 'Use application/json' }); return; }
       if (activeQueries >= 4) { send(response, 429, { error: 'Explorer is busy; retry after current reads complete' }); return; }
       activeQueries++;
-      try { send(response, 200, await query(service, await jsonBody(request))); }
+      try { send(response, 200, await query(service, identity.snapshotId, await jsonBody(request))); }
       finally { activeQueries--; }
     } catch (error) { send(response, 400, { error: error instanceof Error ? error.message : 'Read query failed' }); }
   });

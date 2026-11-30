@@ -325,7 +325,7 @@
       "destinationPath": "src/index.ts",
       "sourceSha256": "a3545649f67fc0bf0496298e3f1dca1e91aa7cb68ec112c34b99a5785fa83f3c",
       "modified": true,
-      "destinationSha256": "22a7bf999a3591a82e262ddebc39436cf92f82f1d20953c60cda679a391d89ca"
+      "destinationSha256": "eea54569189cdff06f390b91545b751784db3874c6065d020e38d83eed8ad293"
     },
     {
       "sourcePath": "tools/context-graph/src/mcp-facade.ts",
@@ -669,6 +669,7 @@
     "docs/CONSUMER-TRIAL.md",
     "docs/ENVIRONMENT-VALIDATION.md",
     "docs/EXPLORER-DISCOVERY.md",
+    "docs/GRAPH-BACKEND-EVALUATION.md",
     "docs/GRAPHIFY-EVALUATION.md",
     "docs/IMPACT-EVALUATION.md",
     "docs/MIGRATING-TO-WEFTLET.md",
@@ -967,6 +968,10 @@
     "scripts/evaluation/score.ts",
     "scripts/git-content.d.mts",
     "scripts/git-content.mjs",
+    "scripts/hosted-graph-study/README.md",
+    "scripts/hosted-graph-study/qualify.ts",
+    "scripts/hosted-graph-study/rdf-reader.ts",
+    "scripts/hosted-graph-study/serve.ts",
     "scripts/indirect-retrieval-study/measure.ts",
     "scripts/indirect-retrieval-study/run.ts",
     "scripts/inventory.test.ts",

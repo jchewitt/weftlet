@@ -1,5 +1,21 @@
 # Validation evidence
 
+## Persistent RDF reader qualification
+
+On November 30, 2026, two independent Node API processes served the public explorer fixture from the same on-disk Fuseki 5.6.0/TDB2 dataset. Sandboxed Chromium opened the viewer and selected Reserve inventory. A fresh stdio MCP client queried the same workflow. Both returned the complete filesystem neighborhood in the same order with matching citations, directions, coverage and frontier. A one-assertion continuation from the first API process resumed in the second. Exact fact, direction/predicate filters and absent node checks also passed. The same harness also passed on the Fluree 4.2.9 ledger-scoped HTTP route after a two-batch load. The largest complete-record response from either engine was three out of 308 facts. The harness uses a precomputed default catalog page to enter the viewer. Historical head switching and production-size request costs remain open. [Run the study](https://github.com/jchewitt/weftlet/blob/main/scripts/hosted-graph-study/README.md) · [Fluree HTTP history results and GraphDB assessment](GRAPH-BACKEND-EVALUATION.md)
+
+## Fuseki/TDB2 storage sizing probe
+
+On November 30, 2026, two successive public synthetic explorer fixtures were exported with Weftlet's N-Quads serializer. The fixture calls were `explorerFixture(10000)` and `explorerFixture(10001)`, with distinct generation IDs on the manifest and facts. Each export was posted as an RDF dataset to Fuseki 5.6.0 using a fresh TDB2 directory. A SPARQL count verified the saved assertion count in each generation. Both directories were retained on the same Linux overlay filesystem. The table measures the database volume after the respective Fuseki process stopped.
+
+| Generations retained | Assertions in new generation | Export bytes for new generation | Quads accepted | Total allocated volume bytes | Total apparent volume bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First | 10,006 | 35,091,582 | 220,152 | 41,795,584 | 225,691,146 |
+| First and second | 10,007 | 35,095,110 | 220,174 | 83,578,880 | 451,383,060 |
+
+Allocated figures use `du -s -B1`; apparent figures add `--apparent-size`. Sparse/preallocated files can produce a large difference. The input exports and server logs were outside the measured volume. Each generation had its own indexes. The result demonstrates the cost of retaining two nearly identical datasets in this layout. Production evidence density, bulk-load peaks, compaction, backups and reclamation under the proposed hosted policy remain to be measured. [Hosted sizing plan](SELF-HOSTED-GRAPH-PLAN.md#how-much-storage-to-provision)
+
+
 ## Self-hosted MCP reads candidate
 
 A fresh stdio MCP client in a directory without project configuration queries a pinned HTTP service. The test compares the first two impact pages, including rank, citations, authority, Markdown and continuation, to the filesystem impact service with the same parsed MCP request. It compares catalog, fact, neighborhood and path results to the JavaScript client and checks foreign snapshot rejection and service unavailability. The packed installation also connects MCP to its detached bundle reader. A local TLS reverse proxy and a new stdio agent process also returned an exact saved impact fact using a bearer token. Incorrect credentials and a mismatched pinned content digest returned tool errors. These public fixtures exercise saved evidence without model calls. Private deployment and consumer-scale impact latency remain separate qualifications.

@@ -27,7 +27,7 @@ export * from './extraction/document-traversal.js';
 export * from './extraction/document-classification.js';
 export * from './extraction/document-evidence.js';
 export type { DocumentTraversalConfig } from './configuration/document-traversal.js';
-export * from './graph/neighborhood.js';
+export { GRAPH_NEIGHBORHOOD_VERSION, SnapshotGraphExplorationService } from './graph/neighborhood.js';
 export * from './graph/discovery.js';
 export * from './graph/discovery-request.js';
 export * from './graph/snapshot-index.js';
