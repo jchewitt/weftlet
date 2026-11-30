@@ -1,5 +1,14 @@
-import { checkServerIdentity } from 'node:tls';
+import { X509Certificate } from 'node:crypto';
+import { isIP } from 'node:net';
+import { checkServerIdentity, type PeerCertificate } from 'node:tls';
 import type { Options, Sql } from 'postgres';
+
+function verifyDatabaseHost(host: string, cert: PeerCertificate) {
+  if (isIP(host)) {
+    return new X509Certificate(cert.raw).checkIP(host) ? undefined : Error('PostgreSQL certificate does not match the database IP');
+  }
+  return checkServerIdentity(host, cert);
+}
 
 export function postgresTransport(connection: string) {
   let url: URL;
@@ -14,7 +23,7 @@ export function postgresTransport(connection: string) {
     throw Error('Use verified PostgreSQL TLS (sslmode=verify-full). Loopback connections also support sslmode=disable.');
   }
   const ssl = !local || modes[0] === 'verify-full'
-    ? { rejectUnauthorized: true, checkServerIdentity: (_name: string, cert: Parameters<typeof checkServerIdentity>[1]) => checkServerIdentity(host, cert) }
+    ? { rejectUnauthorized: true, checkServerIdentity: (_name: string, cert: PeerCertificate) => verifyDatabaseHost(host, cert) }
     : false;
   const port = Number(url.port || process.env.PGPORT || 5432);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid PostgreSQL port');
