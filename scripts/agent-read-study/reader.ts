@@ -9,7 +9,8 @@ import type {
 } from '@weftlet/core';
 import { graphPredicates } from '@weftlet/core';
 import { sha256, stableJsonDigest } from '../../src/infrastructure/util.js';
-import { scanImpactCandidates } from '../../src/graph/query.js';
+import { FusekiImpactReader, type ImpactIndexManifest } from '../../src/storage/fuseki/impact-index.js';
+import { readFusekiImpactBlocks } from '../../src/storage/fuseki/impact-block.js';
 import { parseGraphPathsRequest } from '../../src/graph/path-request.js';
 import { projectedPaths, GRAPH_PATHS_VERSION } from '../../src/graph/paths.js';
 import { projectedNeighborhood, GRAPH_NEIGHBORHOOD_VERSION } from '../../src/graph/neighborhood.js';
@@ -41,11 +42,13 @@ export type Summary = {
   code: SnapshotEvidenceIndex['code'];
   declared: string[];
   catalog: GraphCatalog;
+  impactIndex: ImpactIndexManifest;
 };
 export const generation = (repo: string, snapshot: string) =>
   iri('generation', sha256(JSON.stringify([repo, snapshot])));
 
 export class Dataset {
+  readBytes = 0;
   constructor(readonly endpoint: string) {}
   async rows(query: string): Promise<Row[]> {
     const response = await fetch(this.endpoint + '/query', {
@@ -56,7 +59,11 @@ export class Dataset {
       body: prefix + query
     });
     if (!response.ok) throw Error('Query failed: ' + (await response.text()));
-    const result = (await response.json()) as { results: { bindings: Record<string, { value: string }>[] } };
+    const bytes = await response.arrayBuffer();
+    this.readBytes += bytes.byteLength;
+    const result = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
+      results: { bindings: Record<string, { value: string }>[] };
+    };
     return result.results.bindings.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v.value])));
   }
   async update(query: string) {
@@ -71,13 +78,35 @@ export class Dataset {
   }
 }
 export class GenerationReader {
-  readonly records = { impact: 0, paths: 0, neighbors: 0, fact: 0 };
+  readonly records = { impact: 0, paths: 0, neighbors: 0, fact: 0, rankBlocks: 0, rankBase64Bytes: 0 };
+  private readonly ranker: FusekiImpactReader;
   private constructor(
     readonly db: Dataset,
     readonly graph: string,
     readonly saved: Omit<GraphSnapshot, 'facts'>,
-    readonly summary: Summary
-  ) {}
+    readonly summary: Summary,
+    rankDigest: string
+  ) {
+    if (summary.impactIndex.facts !== summary.catalog.overview.facts)
+      throw Error('Impact ranking index count mismatch');
+    this.ranker = new FusekiImpactReader(
+      saved,
+      { code: summary.code, declaredCapabilities: new Set(summary.declared) },
+      summary.impactIndex,
+      summary.digest,
+      rankDigest,
+      async (digests) => {
+        const blocks = await readFusekiImpactBlocks(graph.slice(1, -1), digests, (query) => db.rows(query));
+        this.records.rankBlocks += blocks.size;
+        for (const encoded of blocks.values()) this.records.rankBase64Bytes += encoded.length;
+        return blocks;
+      },
+      async (ids) => {
+        const proofs = new Map((await this.load(ids, 'impact')).map((row) => [row.fact.id, row.fact]));
+        return ids.map((id) => proofs.get(id)!);
+      }
+    );
+  }
   static async open(db: Dataset, graph?: string) {
     const ref =
       graph ??
@@ -87,13 +116,13 @@ export class GenerationReader {
       }));
     if (!ref || !/^<urn:weftlet:study:generation:[0-9a-f]{64}>$/.test(ref)) throw Error('Invalid generation');
     const result = await db.rows(
-      `SELECT ?e ?summary WHERE { ${ref} w:published true . GRAPH ${ref} { ${ref} w:envelope ?e ; w:summary ?summary } }`
+      `SELECT ?e ?summary ?rankDigest WHERE { ${ref} w:published true . GRAPH ${ref} { ${ref} w:envelope ?e ; w:summary ?summary ; w:rankDigest ?rankDigest } }`
     );
     if (result.length !== 1) throw Error('Unknown published generation');
     const saved = JSON.parse(result[0]!.e!) as Omit<GraphSnapshot, 'facts'>;
     if (generation(saved.manifest.repositoryId, saved.manifest.snapshotId) !== ref)
       throw Error('Generation identity mismatch');
-    return new GenerationReader(db, ref, saved, JSON.parse(result[0]!.summary!));
+    return new GenerationReader(db, ref, saved, JSON.parse(result[0]!.summary!), result[0]!.rankDigest!);
   }
   private get membership() {
     return `GRAPH ${this.graph} { ?slot w:payload ?b ; w:ordinal ?ord . }`;
@@ -141,34 +170,7 @@ export class GenerationReader {
     return result.sort((a, b) => a.ordinal - b.ordinal);
   }
   async impact(request: ImpactScanRequest) {
-    if (!request.symbols?.length || request.ownerDocument || request.changedFiles?.length)
-      throw Error('Study supports symbol-anchored impact');
-    const matches = request.symbols.map((term) => `CONTAINS(?text,${JSON.stringify(term.toLowerCase())})`).join(' || ');
-    let ids = await this.ids(`?b w:search ?text . FILTER (${matches})`);
-    const selected = new Map<string, { ordinal: number; fact: GraphFact }>();
-    const visited = new Set<string>();
-    for (let depth = 0; ids.length; depth++) {
-      const frontier = new Set<string>();
-      for (const row of await this.load(ids, 'impact')) {
-        selected.set(row.fact.id, row);
-        for (const node of [row.fact.subject, row.fact.object]) {
-          if (
-            !visited.has(node.id) &&
-            node.kind !== 'Project' &&
-            !(node.kind === 'CodeSymbol' && node.codeSymbol?.resolution === 'no-indexed-definition')
-          )
-            frontier.add(node.id);
-        }
-      }
-      if (depth === (request.maxDepth ?? 32) || !frontier.size) break;
-      for (const id of frontier) visited.add(id);
-      ids = (await this.incident([...frontier])).filter((id) => !selected.has(id));
-    }
-    const facts = [...selected.values()].sort((a, b) => a.ordinal - b.ordinal).map((row) => row.fact);
-    return scanImpactCandidates({ ...this.saved, facts }, request, {
-      code: this.summary.code,
-      declaredCapabilities: new Set(this.summary.declared)
-    });
+    return this.ranker.scan(request);
   }
   private binding(version: string, query: unknown) {
     return stableJsonDigest({ version, query, evidenceDigest: this.summary.digest });

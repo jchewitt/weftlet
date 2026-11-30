@@ -18,7 +18,7 @@ export function createSemanticExtractor() {
   }};
 }`;
 
-export async function buildPair(fixture: Awaited<ReturnType<typeof relationshipRetrievalProject>>) {
+export async function buildPair(fixture: Awaited<ReturnType<typeof relationshipRetrievalProject>>, larger: boolean) {
   const { root, git } = fixture;
   const configPath = join(root, 'context-graph.config.json');
   const config = JSON.parse(await readFile(configPath, 'utf8'));
@@ -65,6 +65,15 @@ export async function buildPair(fixture: Awaited<ReturnType<typeof relationshipR
       message
     );
   };
+  if (larger) {
+    // Add indexed callers and local competition around the original anchor, preserving the same owner and query.
+    for (const domain of ['analysis', 'delivery', 'learning']) {
+      const producerSource = fixture.files['src/' + domain + '/producer.ts']!;
+      const callerSource = "import { publish as upstream } from './producer.js';\n" +
+        producerSource.replace('function publish(', 'function dispatch(').replace('value: evaluate(value)', 'value: upstream(evaluate(value)).job.value');
+      for (let i = 0; i < 4; i++) await writeFile(join(root, 'src', domain, 'dispatch-' + i + '.ts'), callerSource);
+    }
+  }
   await commit('Bind the public analysis and delivery workflows across a queue');
   const app = await createContextGraphApplication(configPath);
   const a = await app.hydrator.hydrate({ ref: 'HEAD', headName: 'default' });

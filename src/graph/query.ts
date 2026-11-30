@@ -18,6 +18,7 @@ import type {
   SnapshotStore,
 } from "@weftlet/core";
 import { diagnosticSummary, selectDiagnostics } from "./diagnostics.js";
+import type { CallSignalReader } from './impact-signals.js';
 import { factSearchText, IMPACT_RANKING_VERSION, rankImpactFacts } from './ranking.js';
 import { contextPackLanes, contextPackLaneForFact, isDeclaredFact, isProductIntentEvidence, coverageForFacts, coverageDescription } from './coverage.js';
 import { citesOwner, normalizeOwnerDocument, ownerIntentDescription, prioritizeOwnerIntent } from './owner-intent.js';
@@ -191,16 +192,27 @@ export class SnapshotImpactQueryService implements ImpactQueryService {
 
 }
 
-// Storage callers supply every reachable fact in generation order and the whole-generation summaries.
-type ImpactSummary = { code: SnapshotEvidenceIndex['code']; declaredCapabilities: ReadonlySet<string> };
-export function scanImpactCandidates(snapshot: GraphSnapshot, request: ImpactScanRequest, summary: ImpactSummary): ContextPack {
+// Projection callers resolve the selected page against the same immutable generation.
+export type ImpactSummary = { code: SnapshotEvidenceIndex['code']; declaredCapabilities: ReadonlySet<string> };
+export async function scanProjectedImpact(snapshot: GraphSnapshot, request: ImpactScanRequest, summary: ImpactSummary,
+  callSignal: CallSignalReader, resolve: (ids: readonly string[]) => Promise<readonly GraphFact[]>): Promise<ContextPack> {
   if (snapshot.manifest.snapshotId !== request.snapshotId) throw Error('Impact scan must use the pinned snapshot');
-  return ImpactScan.scanFacts(snapshot, request, boundedFactLimit(request.maxFacts), new MarkdownContextPackRenderer(), summary);
+  const selection = ImpactScan.selectPage(snapshot, request, boundedFactLimit(request.maxFacts), callSignal);
+  const ids = selection.page.map(fact => fact.id);
+  const facts = await resolve(ids);
+  if (facts.length !== ids.length || ids.some((id, i) => facts[i]?.id !== id)) {
+    throw Error('Incomplete or unordered impact proof');
+  }
+  return ImpactScan.renderPage(snapshot, request, selection, facts, new MarkdownContextPackRenderer(), summary);
 }
 
 class ImpactScan {
-  static scanFacts(snapshot: GraphSnapshot, request: ImpactScanRequest, maxFacts: number, renderer: ContextPackRenderer,
-    summary?: ImpactSummary): ContextPack {
+  static scanFacts(snapshot: GraphSnapshot, request: ImpactScanRequest, maxFacts: number, renderer: ContextPackRenderer): ContextPack {
+    const selection = this.selectPage(snapshot, request, maxFacts);
+    return this.renderPage(snapshot, request, selection, selection.page, renderer);
+  }
+
+  static selectPage(snapshot: GraphSnapshot, request: ImpactScanRequest, maxFacts: number, callSignal?: CallSignalReader) {
     const maxDepth = request.maxDepth ?? 32;
     if (!Number.isInteger(maxDepth) || maxDepth < 1 || maxDepth > 128) {
       throw new Error('maxDepth must be an integer between 1 and 128');
@@ -250,7 +262,7 @@ class ImpactScan {
       frontier = next;
     }
     const tiers = new Map<number, GraphFact[]>();
-    for (const { fact, score } of rankImpactFacts([...ranked.values()], direct, directTerms, focus)) {
+    for (const { fact, score } of rankImpactFacts([...ranked.values()], direct, directTerms, focus, callSignal)) {
       const tier = tiers.get(score) ?? [];
       tier.push(fact); tiers.set(score, tier);
     }
@@ -286,12 +298,30 @@ class ImpactScan {
     const facts = allBalanced.slice(offset, offset + maxFacts);
     const pageIds = new Set(facts.map(f => f.id));
     const shownHandoffs = handoffs.filter(path => path.steps.every(step => pageIds.has(step.factId)));
-    const coverage = coverageForFacts(facts, snapshot, summary?.code);
     const nextOffset = offset + facts.length;
     const continuation = nextOffset < allBalanced.length ? Buffer.from(JSON.stringify({
       snapshot: snapshot.manifest.snapshotId, digest: snapshot.manifest.contentDigest,
       query: queryDigest, ranking: IMPACT_RANKING_VERSION, offset: nextOffset,
     })).toString('base64url') : undefined;
+    const exploration: NonNullable<ContextPack['exploration']> = {
+      rankingVersion: IMPACT_RANKING_VERSION,
+      codeTraversalVersion: 'indexed-symbols-v1',
+      ...(handoffs.length ? { selectedHandoffCount: handoffs.length, handoffs: shownHandoffs } : {}),
+      unexpandedCodeTargets: [...unexpandedCodeTargets].sort().slice(0, 100),
+      unexpandedCodeTargetCount: unexpandedCodeTargets.size,
+      unexpandedCodeTargetsTruncated: unexpandedCodeTargets.size > 100,
+      ...(request.ownerDocument === undefined ? {} : { ownerIntent: ownerSelection.report(facts) }),
+      returned: facts.length, reachableFacts: allBalanced.length, maxDepth,
+      depthLimitReached: frontier.size > 0, truncated: Boolean(continuation) || frontier.size > 0,
+      continuation,
+    };
+    return { page: facts, exploration, direct, focus, terms };
+  }
+
+  static renderPage(snapshot: GraphSnapshot, request: ImpactScanRequest, selection: ReturnType<typeof ImpactScan.selectPage>,
+    facts: readonly GraphFact[], renderer: ContextPackRenderer, summary?: ImpactSummary): ContextPack {
+    const { exploration, direct, focus, terms } = selection;
+    const coverage = coverageForFacts(facts, snapshot, summary?.code);
     const capabilities = [
       ...new Map(
         facts
@@ -382,18 +412,7 @@ class ImpactScan {
       suggestedFiles,
       coverage,
       diagnostics: selectDiagnostics(snapshot, request, facts, focus, queryDiagnostics),
-      exploration: {
-        rankingVersion: IMPACT_RANKING_VERSION,
-        codeTraversalVersion: 'indexed-symbols-v1',
-        ...(handoffs.length ? { selectedHandoffCount: handoffs.length, handoffs: shownHandoffs } : {}),
-        unexpandedCodeTargets: [...unexpandedCodeTargets].sort().slice(0, 100),
-        unexpandedCodeTargetCount: unexpandedCodeTargets.size,
-        unexpandedCodeTargetsTruncated: unexpandedCodeTargets.size > 100,
-        ...(request.ownerDocument === undefined ? {} : { ownerIntent: ownerSelection.report(facts) }),
-        returned: facts.length, reachableFacts: allBalanced.length, maxDepth,
-        depthLimitReached: frontier.size > 0, truncated: Boolean(continuation) || frontier.size > 0,
-        continuation,
-      },
+      exploration,
     };
     return { ...plain, markdown: renderer.render(plain) };
   }

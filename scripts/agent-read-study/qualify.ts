@@ -25,7 +25,8 @@ import { SnapshotGraphExplorationService } from '../../src/graph/neighborhood.js
 import { SnapshotGraphDiscoveryService } from '../../src/graph/discovery.js';
 import { isDeclaredFact } from '../../src/graph/coverage-facts.js';
 import { parseImpactScanRequest } from '../../src/graph/impact-request.js';
-import { factSearchText } from '../../src/graph/ranking.js';
+import { stableJsonDigest } from '../../src/infrastructure/util.js';
+import { writeImpactIndex } from '../../src/storage/fuseki/impact-index.js';
 import { buildPair } from './fixture.js';
 import { Dataset, GenerationReader, generation } from './reader.js';
 
@@ -72,7 +73,7 @@ async function connect(endpoint: string, expected: GraphSnapshot, explicitPin?: 
       stats: async () => {
         const result = reply();
         server.send('stats');
-        return (await result) as GenerationReader['records'];
+        return (await result) as GenerationReader['records'] & { queryBytes: number };
       },
       async tool<T>(name: string, params: object): Promise<T> {
         const result = await agent.callTool({ name, arguments: { ...params } });
@@ -88,7 +89,7 @@ async function connect(endpoint: string, expected: GraphSnapshot, explicitPin?: 
   }
 }
 
-async function run(endpoint: string) {
+async function run(endpoint: string, larger: boolean) {
   const db = new Dataset(endpoint);
   const fixture = await relationshipRetrievalProject();
   const work = await mkdtemp(join(tmpdir(), 'weftlet-agent-read-'));
@@ -96,7 +97,7 @@ async function run(endpoint: string) {
     const {
       app,
       snapshots: [a, b]
-    } = await buildPair(fixture);
+    } = await buildPair(fixture, larger);
     const store = app.snapshotStore;
     const indexes = new SnapshotIndexReader(store);
     const discovery = new SnapshotGraphDiscoveryService(store, indexes);
@@ -116,12 +117,16 @@ async function run(endpoint: string) {
             .map((n) => n.id)
         )
       ];
+      const impactIndex = await writeImpactIndex(s.facts, index.digest, async (digest, bytes) => {
+        await writeFile(join(work, digest + '.rank'), bytes);
+      });
       await writeFile(join(work, tag + '.json'), JSON.stringify(s));
       await writeFile(
         join(work, tag + '-projection.json'),
         JSON.stringify({
-          search: s.facts.map(factSearchText),
+          rankDigest: stableJsonDigest(impactIndex),
           summary: {
+            impactIndex,
             digest: index.digest,
             code: index.code,
             declared,
@@ -143,12 +148,18 @@ async function run(endpoint: string) {
       const query: ImpactScanRequest = { snapshotId, symbols: [symbol], maxDepth: 3, maxFacts: 12 };
       const oracle = async (q: ImpactScanRequest) =>
         wire(SnapshotImpactQueryService.scanIndex(await indexes.read(q.snapshotId!), parseImpactScanRequest(q)));
+      const beforeFirst = await client.stats();
       const start = performance.now();
       const initial = await client.tool<ContextPack>('impact.scan', query);
       const firstImpactMs = Math.round(performance.now() - start);
       assert.deepEqual(initial, await oracle(query));
-      const firstRead = (await client.stats()).impact;
-      assert.ok(firstRead < a.facts.length, 'Impact downloaded the entire generation');
+      const firstStats = await client.stats();
+      const firstRead = firstStats.impact;
+      if (larger) {
+        assert.ok(a.facts.length > 15537);
+        assert.ok(initial.exploration!.reachableFacts > 5185);
+      }
+      assert.equal(firstRead, initial.facts.length);
       const h = initial.exploration?.handoffs?.find(
         (h) => h.producerId === 'workflow:publish' && h.consumerId === 'workflow:dispatch'
       );
@@ -203,6 +214,14 @@ async function run(endpoint: string) {
         await newClient.close();
       }
       const next = { ...query, continuation: initial.exploration.continuation };
+      const before = await client.stats();
+      const concurrentStart = performance.now();
+      const parallel = await Promise.all([client.tool('impact.scan', next), client.tool('impact.scan', query)]);
+      const concurrentMs = Math.round(performance.now() - concurrentStart);
+      const after = await client.stats();
+      assert.equal(after.rankBlocks, before.rankBlocks);
+      assert.equal(after.impact - before.impact, 24);
+      assert.deepEqual(parallel, [await oracle(next), initial]);
       assert.deepEqual(await client.tool('impact.scan', next), await oracle(next));
       let pages = 1;
       while (!path.paths.length && path.search.continuation && pages < 30) {
@@ -217,7 +236,11 @@ async function run(endpoint: string) {
       );
       const resumed = await connect(endpoint, a, handle(a));
       try {
-        assert.deepEqual(await resumed.tool('impact.scan', next), await oracle(next));
+        const coldPair = await Promise.all([resumed.tool('impact.scan', next), resumed.tool('impact.scan', query)]);
+        assert.deepEqual(coldPair, [await oracle(next), initial]);
+        const coldStats = await resumed.stats();
+        assert.equal(coldStats.rankBlocks, firstStats.rankBlocks);
+        assert.equal(coldStats.impact, 24);
       } finally {
         await resumed.close();
       }
@@ -235,9 +258,9 @@ async function run(endpoint: string) {
         const page = await browser.newPage();
         await page.goto(client.url);
         await page.waitForFunction(() => document.querySelector('#status')?.textContent?.includes('enter a node'));
-        const response = page.waitForResponse(r => {
+        const response = page.waitForResponse((r) => {
           if (r.request().method() !== 'POST') return false;
-          const {method, params} = r.request().postDataJSON();
+          const { method, params } = r.request().postDataJSON();
           return method === 'graph.neighbors' && params.nodeId === h.consumerId && params.maxFacts === args.maxFacts;
         });
         await page.locator('#related button').filter({ hasText: 'dispatch' }).first().click();
@@ -274,7 +297,13 @@ async function run(endpoint: string) {
           {
             snapshots: [a, b].map((s) => ({ facts: s.facts.length, commit: s.manifest.commitSha })),
             reachable: initial.exploration.reachableFacts,
-            firstImpactPayloads: firstRead, firstImpactMs,
+            firstImpactPayloads: firstRead,
+            firstImpactMs,
+            rankBase64Bytes: firstStats.rankBase64Bytes,
+            rankBlocks: firstStats.rankBlocks,
+            firstQueryResponseBytes: firstStats.queryBytes - beforeFirst.queryBytes,
+            concurrentMs,
+            concurrentQueryResponseBytes: after.queryBytes - before.queryBytes,
             pathPages: pages,
             pathPayloads: pathReads,
             proofSteps: h.steps.length,
@@ -296,4 +325,6 @@ async function run(endpoint: string) {
 const endpoint = process.argv[2];
 if (!endpoint || !/^http:\/\/127\.0\.0\.1:\d+\/study$/.test(endpoint))
   throw Error('Use a fresh disposable loopback /study dataset');
-await run(endpoint);
+if (process.argv.length > 4 || (process.argv[3] && process.argv[3] !== '--larger'))
+  throw Error('Expected optional --larger');
+await run(endpoint, process.argv[3] === '--larger');
