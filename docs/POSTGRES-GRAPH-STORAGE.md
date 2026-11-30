@@ -1,4 +1,6 @@
-# Store a graph in PostgreSQL
+# PostgreSQL snapshot storage prototype
+
+**Draft status.** This adapter measures durable snapshot import and full-generation reload. The hosted milestone requires queries against persistent graph indexes. The [self-hosting plan](SELF-HOSTED-GRAPH-PLAN.md#hosted-graph-design) tracks that work.
 
 Choose this adapter when CI publishes verified evidence and a separate service needs to open an exact generation from a shared PostgreSQL database. A team running a single service can also serve its [verified directory bundle](VIEWER.md#serve-ci-evidence-from-another-machine) directly.
 
