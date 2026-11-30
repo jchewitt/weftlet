@@ -1,7 +1,7 @@
 import { snapshotContext } from './snapshot-context.js';
-import type { GraphExplorationService, GraphFact, GraphNeighborhood, GraphNeighborsRequest, SnapshotStore } from '@weftlet/core';
+import type { GraphExplorationService, GraphFact, GraphNeighborhood, GraphNeighborsRequest, SnapshotStore, GraphSnapshot, CodeCoverageOverview } from '@weftlet/core';
 import { SnapshotIndexReader } from './snapshot-index.js';
-import { coverageForFacts } from './coverage.js';
+import { pageCoverageForFacts } from './coverage-facts.js';
 import { parseGraphNeighborsRequest } from './neighborhood-request.js';
 import { renderGraphNeighborhood } from './neighborhood-renderer.js';
 import { selectDiagnostics } from './diagnostics.js';
@@ -42,29 +42,39 @@ export class SnapshotGraphExplorationService implements GraphExplorationService 
     const index = await this.indexes.read(request.snapshotId);
     const saved = index.snapshot, adjacency = index.adjacency;
     const incident = adjacency.get(request.nodeId) ?? [];
-    const selected = selectNeighborhoodFacts(incident, request);
-    const { continuation: _continuation, ...query } = request;
-    // Bind to actual projected facts too: even a corrupt store reusing a manifest digest
-    // must not silently turn a saved continuation into a different neighborhood/frontier.
-    const binding = index.binding(GRAPH_NEIGHBORHOOD_VERSION, query);
-    const offset = neighborhoodPageOffset(request.continuation, binding, selected.length, request.maxFacts);
-    const facts = selected.slice(offset, offset + request.maxFacts);
-    const end = offset + facts.length;
-    const next = neighborhoodContinuation(binding, end, selected.length);
-    const manifest = saved.manifest;
-    const plain: Omit<GraphNeighborhood, 'markdown'> = {
-      snapshot: snapshotContext(manifest),
-      focus: { nodeId: request.nodeId, status: incident.length ? 'present' : 'absent-from-snapshot' },
-      facts,
-      coverage: coverageForFacts(facts, saved, index.code),
-      diagnostics: selectDiagnostics(saved, {}, facts, [], [],
-        new Set([request.nodeId, ...facts.flatMap(fact => [fact.subject.id, fact.object.id])])),
-      selection: { version: GRAPH_NEIGHBORHOOD_VERSION, direction: request.direction, predicates: request.predicates,
-        maxFacts: request.maxFacts, incidentFacts: incident.length, matchingFacts: selected.length,
-        filteredFacts: incident.length - selected.length, offset, returnedFacts: facts.length,
-        remainingFacts: selected.length - end, truncated: Boolean(next), ...(next ? { continuation: next } : {}) },
-      frontier: neighborhoodFrontier(request.nodeId, incident, selected, facts, end, id => adjacency.get(id)?.length ?? 0),
-    };
-    return { ...plain, markdown: renderGraphNeighborhood(plain) };
+    return projectedNeighborhood(request, incident, { saved, code: index.code,
+      binding: query => index.binding(GRAPH_NEIGHBORHOOD_VERSION, query),
+      degree: id => adjacency.get(id)?.length ?? 0 });
   }
+}
+
+export function projectedNeighborhood(request: ReturnType<typeof parseGraphNeighborsRequest>, incident: readonly GraphFact[], projection: {
+  saved: Pick<GraphSnapshot, 'manifest' | 'unresolved' | 'diagnostics'>; code: CodeCoverageOverview;
+  binding(query: unknown): string; degree(id: string): number;
+}): GraphNeighborhood {
+  const { saved } = projection;
+  const selected = selectNeighborhoodFacts(incident, request);
+  const { continuation: _continuation, ...query } = request;
+  // Bind to actual projected facts too: even a corrupt store reusing a manifest digest
+  // must not silently turn a saved continuation into a different neighborhood/frontier.
+  const binding = projection.binding(query);
+  const offset = neighborhoodPageOffset(request.continuation, binding, selected.length, request.maxFacts);
+  const facts = selected.slice(offset, offset + request.maxFacts);
+  const end = offset + facts.length;
+  const next = neighborhoodContinuation(binding, end, selected.length);
+  const manifest = saved.manifest;
+  const plain: Omit<GraphNeighborhood, 'markdown'> = {
+    snapshot: snapshotContext(manifest),
+    focus: { nodeId: request.nodeId, status: incident.length ? 'present' : 'absent-from-snapshot' },
+    facts,
+    coverage: pageCoverageForFacts(facts, projection.code),
+    diagnostics: selectDiagnostics(saved, {}, facts, [], [],
+      new Set([request.nodeId, ...facts.flatMap(fact => [fact.subject.id, fact.object.id])])),
+    selection: { version: GRAPH_NEIGHBORHOOD_VERSION, direction: request.direction, predicates: request.predicates,
+      maxFacts: request.maxFacts, incidentFacts: incident.length, matchingFacts: selected.length,
+      filteredFacts: incident.length - selected.length, offset, returnedFacts: facts.length,
+      remainingFacts: selected.length - end, truncated: Boolean(next), ...(next ? { continuation: next } : {}) },
+    frontier: neighborhoodFrontier(request.nodeId, incident, selected, facts, end, projection.degree),
+  };
+  return { ...plain, markdown: renderGraphNeighborhood(plain) };
 }

@@ -1,3 +1,4 @@
+import type { ContextPack, ImpactScanRequest } from '@weftlet/core';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { parseGraphCatalogRequest, parseGraphFactRequest } from '../graph/discovery-request.js';
@@ -16,7 +17,7 @@ export interface ExplorerReadService {
   metadata: ExplorerService['metadata'];
   pinned(): Promise<unknown>;
   withOperation<T>(run: () => Promise<T>): Promise<T>;
-  impact: ExplorerService['impact'];
+  impact(request: ImpactScanRequest): ContextPack | Promise<ContextPack>;
   discovery: Pick<ExplorerService['discovery'], 'fact' | 'catalog'>;
   exploration: Pick<ExplorerService['exploration'], 'neighbors'>;
   paths: Pick<ExplorerService['paths'], 'paths'>;

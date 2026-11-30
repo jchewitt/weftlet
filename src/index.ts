@@ -3,7 +3,8 @@ import "../runtime-check.mjs";
 export * from "@weftlet/core";
 export * from "./repository/git.js";
 export * from "./application/hydrator.js";
-export * from "./graph/query.js";
+export { contextPackLaneForFact, contextPackEvidenceAuthority, DEFAULT_CONTEXT_PACK_FACTS, MAX_CONTEXT_PACK_FACTS,
+  MarkdownContextPackRenderer, SnapshotImpactQueryService } from './graph/query.js';
 export * from "./extraction/semantic.js";
 export * from "./extraction/telemetry.js";
 export * from "./visualization/visualization.js";
@@ -33,7 +34,7 @@ export * from './graph/discovery-request.js';
 export * from './graph/snapshot-index.js';
 export * from './graph/neighborhood-request.js';
 export * from './graph/neighborhood-renderer.js';
-export * from './graph/paths.js';
+export { GRAPH_PATHS_VERSION, SnapshotGraphPathService } from './graph/paths.js';
 export * from './graph/path-request.js';
 export * from './graph/paths-renderer.js';
 export * from './extraction/document-code-bindings.js';

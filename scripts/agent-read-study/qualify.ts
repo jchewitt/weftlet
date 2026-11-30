@@ -1,0 +1,299 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { execFile, fork } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright-core';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import type {
+  ContextPack,
+  GraphFactDetail,
+  GraphNeighborhood,
+  GraphPaths,
+  GraphPathsRequest,
+  GraphSnapshot,
+  ImpactScanRequest
+} from '@weftlet/core';
+import { relationshipRetrievalProject } from '../../tests/fixtures/relationship-retrieval-project.js';
+import { SnapshotIndexReader } from '../../src/graph/snapshot-index.js';
+import { SnapshotImpactQueryService } from '../../src/graph/query.js';
+import { SnapshotGraphPathService } from '../../src/graph/paths.js';
+import { SnapshotGraphExplorationService } from '../../src/graph/neighborhood.js';
+import { SnapshotGraphDiscoveryService } from '../../src/graph/discovery.js';
+import { isDeclaredFact } from '../../src/graph/coverage-facts.js';
+import { parseImpactScanRequest } from '../../src/graph/impact-request.js';
+import { factSearchText } from '../../src/graph/ranking.js';
+import { buildPair } from './fixture.js';
+import { Dataset, GenerationReader, generation } from './reader.js';
+
+const wire = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+const handle = (snapshot: GraphSnapshot) => generation(snapshot.manifest.repositoryId, snapshot.manifest.snapshotId);
+async function connect(endpoint: string, expected: GraphSnapshot, explicitPin?: string) {
+  // A fresh HTTP process receives only the database URL and optional generation handle.
+  const server = fork(resolve('scripts/agent-read-study/serve.ts'), [endpoint, ...(explicitPin ? [explicitPin] : [])], {
+    execArgv: ['--import', 'tsx'],
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc']
+  });
+  const done = once(server, 'exit');
+  const reply = () =>
+    Promise.race([
+      once(server, 'message').then(([value]) => value),
+      done.then(() => {
+        throw Error('Study reader exited');
+      })
+    ]);
+  const stop = async () => {
+    if (server.connected) server.disconnect();
+    await done;
+  };
+  const agent = new Client({ name: 'agent-read-gate', version: '1' });
+  try {
+    const { url, snapshot, digest } = await reply();
+    assert.equal(snapshot, expected.manifest.snapshotId);
+    assert.equal(digest, expected.manifest.contentDigest);
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve('dist/mcp.js'), '--graph-url', url, '--snapshot', snapshot, '--content-digest', digest],
+      stderr: 'pipe'
+    });
+    await agent.connect(transport);
+    return {
+      url,
+      close: async () => {
+        try {
+          await agent.close();
+        } finally {
+          await stop();
+        }
+      },
+      stats: async () => {
+        const result = reply();
+        server.send('stats');
+        return (await result) as GenerationReader['records'];
+      },
+      async tool<T>(name: string, params: object): Promise<T> {
+        const result = await agent.callTool({ name, arguments: { ...params } });
+        const content = result.content as { text: string }[];
+        if (result.isError) throw Error(content[0]?.text);
+        return JSON.parse(content[1]!.text);
+      }
+    };
+  } catch (error) {
+    await agent.close();
+    await stop();
+    throw error;
+  }
+}
+
+async function run(endpoint: string) {
+  const db = new Dataset(endpoint);
+  const fixture = await relationshipRetrievalProject();
+  const work = await mkdtemp(join(tmpdir(), 'weftlet-agent-read-'));
+  try {
+    const {
+      app,
+      snapshots: [a, b]
+    } = await buildPair(fixture);
+    const store = app.snapshotStore;
+    const indexes = new SnapshotIndexReader(store);
+    const discovery = new SnapshotGraphDiscoveryService(store, indexes);
+    const paths = new SnapshotGraphPathService(store, indexes);
+    const neighbors = new SnapshotGraphExplorationService(store, indexes);
+    for (const [tag, s] of [
+      ['a', a],
+      ['b', b]
+    ] as const) {
+      const index = await indexes.read(s.manifest.snapshotId);
+      const declared = [
+        ...new Set(
+          s.facts
+            .filter(isDeclaredFact)
+            .flatMap((f) => [f.subject, f.object])
+            .filter((n) => n.kind === 'Capability')
+            .map((n) => n.id)
+        )
+      ];
+      await writeFile(join(work, tag + '.json'), JSON.stringify(s));
+      await writeFile(
+        join(work, tag + '-projection.json'),
+        JSON.stringify({
+          search: s.facts.map(factSearchText),
+          summary: {
+            digest: index.digest,
+            code: index.code,
+            declared,
+            catalog: await discovery.catalog({ snapshotId: s.manifest.snapshotId })
+          }
+        })
+      );
+    }
+    const symbol = a.facts.find(
+      (f) => f.subject.id === 'workflow:publish' && f.predicate === 'implementedBy' && f.object.kind === 'CodeSymbol'
+    )?.object.id;
+    assert.ok(symbol, 'Expected the owner document to bind the changed producer symbol');
+    await promisify(execFile)('python3', [resolve('scripts/agent-read-study/stage.py'), endpoint, work]);
+    await assert.rejects(GenerationReader.open(db, handle(b)), /Unknown published/);
+    await db.update(`INSERT DATA { ${handle(a)} w:published true . w:scope w:head ${handle(a)} }`);
+    const client = await connect(endpoint, a);
+    try {
+      const snapshotId = a.manifest.snapshotId;
+      const query: ImpactScanRequest = { snapshotId, symbols: [symbol], maxDepth: 3, maxFacts: 12 };
+      const oracle = async (q: ImpactScanRequest) =>
+        wire(SnapshotImpactQueryService.scanIndex(await indexes.read(q.snapshotId!), parseImpactScanRequest(q)));
+      const start = performance.now();
+      const initial = await client.tool<ContextPack>('impact.scan', query);
+      const firstImpactMs = Math.round(performance.now() - start);
+      assert.deepEqual(initial, await oracle(query));
+      const firstRead = (await client.stats()).impact;
+      assert.ok(firstRead < a.facts.length, 'Impact downloaded the entire generation');
+      const h = initial.exploration?.handoffs?.find(
+        (h) => h.producerId === 'workflow:publish' && h.consumerId === 'workflow:dispatch'
+      );
+      assert.ok(h, 'Missing complete cross-domain handoff from the symbol anchor');
+      assert.deepEqual(
+        h.steps.map((step) => [initial.facts.find((f) => f.id === step.factId)?.predicate, step.direction]),
+        [
+          ['implementedBy', 'reverse'],
+          ['emits', 'forward'],
+          ['consumes', 'reverse'],
+          ['implementedBy', 'forward']
+        ]
+      );
+      assert.ok(initial.exploration?.continuation);
+      const consumerFact = h.steps[2]!.factId;
+      const proof = await client.tool<GraphFactDetail>('graph.fact', { factId: consumerFact });
+      assert.deepEqual(proof, wire(await discovery.fact({ snapshotId, factId: consumerFact })));
+      assert.equal(proof.fact?.provenance.path, 'docs/delivery.md');
+      assert.equal(proof.fact.sourceAuthority, 'declared');
+      assert.equal(proof.fact.extractionReview, 'unreviewed');
+      const pathQuery = {
+        snapshotId,
+        fromNodeId: symbol,
+        toNodeId: h.endpointId,
+        direction: 'both' as const,
+        predicates: ['implementedBy', 'emits', 'consumes'] as const,
+        maxDepth: 4,
+        maxPaths: 1,
+        maxSteps: 2
+      };
+      let path = await client.tool<GraphPaths>('graph.paths', pathQuery);
+      assert.deepEqual(path, wire(await paths.paths(pathQuery)));
+      assert.ok(path.search.continuation);
+      // Only this transaction publishes B. A's reader, browser and MCP all keep their pin.
+      await db.update(`DELETE { w:scope w:head ${handle(a)} } INSERT { w:scope w:head ${handle(b)} . ${handle(b)} w:published true }
+        WHERE { w:scope w:head ${handle(a)} }`);
+      const newClient = await connect(endpoint, b);
+      try {
+        const current = { ...query, snapshotId: b.manifest.snapshotId };
+        const currentPage = await newClient.tool<ContextPack>('impact.scan', current);
+        assert.deepEqual(currentPage, await oracle(current));
+        assert.ok(!currentPage.exploration?.handoffs?.some((item) => item.consumerId === 'workflow:dispatch'));
+        await assert.rejects(
+          newClient.tool('impact.scan', { ...current, continuation: initial.exploration.continuation }),
+          /HTTP 400/
+        );
+        assert.equal(
+          (await newClient.tool<GraphFactDetail>('graph.fact', { factId: consumerFact })).status,
+          'absent-from-snapshot'
+        );
+      } finally {
+        await newClient.close();
+      }
+      const next = { ...query, continuation: initial.exploration.continuation };
+      assert.deepEqual(await client.tool('impact.scan', next), await oracle(next));
+      let pages = 1;
+      while (!path.paths.length && path.search.continuation && pages < 30) {
+        const q: GraphPathsRequest = { ...pathQuery, continuation: path.search.continuation };
+        path = await client.tool<GraphPaths>('graph.paths', q);
+        assert.deepEqual(path, wire(await paths.paths(q)));
+        pages++;
+      }
+      assert.deepEqual(
+        path.paths[0]?.factIds,
+        h.steps.map((s) => s.factId)
+      );
+      const resumed = await connect(endpoint, a, handle(a));
+      try {
+        assert.deepEqual(await resumed.tool('impact.scan', next), await oracle(next));
+      } finally {
+        await resumed.close();
+      }
+      const pathReads = (await client.stats()).paths;
+      assert.equal(pathReads, h.steps.length);
+      const args = { ...h.followUp.arguments, maxFacts: 30 };
+      const follow = await client.tool<GraphNeighborhood>('graph.neighbors', args);
+      assert.deepEqual(follow, wire(await neighbors.neighbors(args)));
+      assert.ok(follow.facts.some((f) => f.id === consumerFact));
+      const browser = await chromium.launch({
+        executablePath: process.env.WEFTLET_BROWSER_EXECUTABLE,
+        chromiumSandbox: true
+      });
+      try {
+        const page = await browser.newPage();
+        await page.goto(client.url);
+        await page.waitForFunction(() => document.querySelector('#status')?.textContent?.includes('enter a node'));
+        const response = page.waitForResponse(r => {
+          if (r.request().method() !== 'POST') return false;
+          const {method, params} = r.request().postDataJSON();
+          return method === 'graph.neighbors' && params.nodeId === h.consumerId && params.maxFacts === args.maxFacts;
+        });
+        await page.locator('#related button').filter({ hasText: 'dispatch' }).first().click();
+        const viewed = await (await response).json();
+        assert.deepEqual(viewed, follow);
+        const detail = page.locator('details[data-fact-id="' + consumerFact + '"]');
+        await page.locator('.relationship-group').filter({ has: detail }).locator(':scope > summary').click();
+        await detail.locator(':scope > summary').click();
+        await detail.getByText('Full saved assertion', { exact: true }).click();
+        assert.deepEqual(JSON.parse(await detail.locator('pre').innerText()), proof.fact);
+      } finally {
+        await browser.close();
+      }
+      const absent = { ...query, symbols: ['code:symbol:unknown-fixture-anchor'] };
+      const missing = await client.tool<ContextPack>('impact.scan', absent);
+      assert.deepEqual(missing, await oracle(absent));
+      assert.equal(missing.facts.length, 0);
+      assert.ok(missing.diagnostics.missingIntent.items.length);
+      assert.match(consumerFact, /^[0-9a-f]{64}$/);
+      const triple = `GRAPH ${handle(a)} { ?s ?p ?o }`;
+      const membership = `GRAPH ${handle(a)} { <urn:weftlet:study:fact:${consumerFact}> w:payload ?b }`;
+      const endpoints = membership + ' ?b rdf:subject ?s ; rdf:predicate ?p ; rdf:object ?o .';
+      await db.update(`DELETE { ${triple} } WHERE { ${endpoints} }`);
+      await assert.rejects(client.tool('graph.paths', pathQuery), /HTTP 400/);
+      await db.update(`INSERT { ${triple} } WHERE { ${endpoints} }`);
+      assert.deepEqual(await client.tool('graph.paths', pathQuery), wire(await paths.paths(pathQuery)));
+      await db.update(`DELETE { ?b w:record ?record } WHERE { ${membership} ?b w:record ?record }`);
+      await assert.rejects(client.tool('graph.fact', { factId: consumerFact }), /HTTP 400/);
+      assert.equal((await fetch(client.url + '/explorer.json')).status, 200);
+      await db.update(`DELETE DATA { ${handle(a)} w:published true }`);
+      assert.equal((await fetch(client.url + '/explorer.json')).status, 400);
+      console.log(
+        JSON.stringify(
+          {
+            snapshots: [a, b].map((s) => ({ facts: s.facts.length, commit: s.manifest.commitSha })),
+            reachable: initial.exploration.reachableFacts,
+            firstImpactPayloads: firstRead, firstImpactMs,
+            pathPages: pages,
+            pathPayloads: pathReads,
+            proofSteps: h.steps.length,
+            consumerCitation: proof.fact.provenance.path,
+            viewerFactVerified: true
+          },
+          null,
+          2
+        )
+      );
+    } finally {
+      await client.close();
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true });
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+}
+const endpoint = process.argv[2];
+if (!endpoint || !/^http:\/\/127\.0\.0\.1:\d+\/study$/.test(endpoint))
+  throw Error('Use a fresh disposable loopback /study dataset');
+await run(endpoint);
