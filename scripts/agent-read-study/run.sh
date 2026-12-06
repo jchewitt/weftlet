@@ -2,10 +2,10 @@
 # Run against an operation-owned, disposable TDB2 database. Execute from the repository root.
 set -euo pipefail
 jar=$(realpath "${FUSEKI_JAR:?Set FUSEKI_JAR to the Fuseki 5.6.0 server jar}")
+command -v ss >/dev/null || { echo 'The automatic Linux runner requires iproute2 (ss)' >&2; exit 1; }
 dir=$(mktemp -d)
-port=$(python3 -c "import socket; s=socket.socket(); s.bind(('127.0.0.1',0)); print(s.getsockname()[1]); s.close()")
 mkdir "$dir/tdb"
-(cd "$dir" && exec java -Xmx3g -jar "$jar" --localhost --tdb2 --update --loc="$dir/tdb" --port "$port" /study) >"$dir/server.log" 2>&1 &
+(cd "$dir" && exec java -Djava.net.preferIPv4Stack=true -Xmx3g -jar "$jar" --localhost --tdb2 --update --loc="$dir/tdb" --port 0 /study) >"$dir/server.log" 2>&1 &
 pid=$!
 cleanup() {
   kill "$pid" 2>/dev/null || true
@@ -16,7 +16,9 @@ trap cleanup EXIT
 # Confirm the process we started is alive before sending the qualification its endpoint.
 for i in {1..60}; do
   kill -0 "$pid" || { tail -20 "$dir/server.log" >&2; exit 1; }
-  if python3 -c 'from http.client import HTTPConnection; import sys; c=HTTPConnection("127.0.0.1",int(sys.argv[1]),timeout=1); c.request("GET","/$/ping"); sys.exit(c.getresponse().status!=200)' "$port" 2>/dev/null; then
+  # Let the kernel choose the port, then identify the exact Java PID's loopback listener.
+  port=$(ss -H -4 -ltnp | awk -v pid="$pid" '$4 ~ /^127[.]0[.]0[.]1:/ && index($0,"pid="pid",") {sub(/^.*:/,"",$4); print $4}')
+  if [[ "$port" =~ ^[0-9]+$ ]] && python3 -c 'from http.client import HTTPConnection; import sys; c=HTTPConnection("127.0.0.1",int(sys.argv[1]),timeout=1); c.request("GET","/$/ping"); sys.exit(c.getresponse().status!=200)' "$port" 2>/dev/null; then
     pnpm exec tsx scripts/agent-read-study/qualify.ts "http://127.0.0.1:$port/study" "$@"
     exit
   fi

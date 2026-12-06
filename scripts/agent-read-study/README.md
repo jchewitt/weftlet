@@ -34,7 +34,7 @@ The trusted fixture importer verifies the restored assertions, native edge prese
 
 The service obtains repository and scope from deployment settings. An explicit historical snapshot must have a receipt and membership in that scope. The gate exercises competing publications, a withheld seal, retries after a lost response, rollback to an earlier generation, and isolation across repositories and scopes. The importer in this fixture starts with an empty database and one trusted staging writer. Resumable import into a live dataset, deployed credential routing and coordinated retirement are separate milestones.
 
-To create and remove a disposable local database automatically:
+On Linux with iproute2 installed, the runner creates and removes its own database. It discovers the kernel-assigned port from the launched Java process.
 
 ```sh
 FUSEKI_JAR=/path/to/fuseki.jar WEFTLET_BROWSER_EXECUTABLE=/usr/bin/chromium \
