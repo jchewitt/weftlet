@@ -1,8 +1,8 @@
 import { startExplorerServer } from '../../src/visualization/explorer-server.js';
 import { Dataset, GenerationReader } from './reader.js';
 
-const [endpoint, pin] = process.argv.slice(2);
-const reader = await GenerationReader.open(new Dataset(endpoint!), pin);
+const [endpoint, repository, scope, pin] = process.argv.slice(2);
+const reader = await GenerationReader.open(new Dataset(endpoint!), repository!, scope!, pin);
 const api = await startExplorerServer(reader.service(), { port: 0 });
 process.on('message', (message) => {
   if (message === 'stats') process.send?.({ ...reader.records, queryBytes: reader.db.readBytes });

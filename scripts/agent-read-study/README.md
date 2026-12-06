@@ -26,7 +26,20 @@ WEFTLET_BROWSER_EXECUTABLE=/usr/bin/chromium \
 - The filesystem reader independently answers the same normalized requests. The comparison includes complete fact objects, order, coverage, diagnostics, frontiers, markdown and continuation tokens. Independent expectations require the four specific links and the cited consumer document.
 - An atomic head update publishes B between A's pages. A fresh head reader sees the changed contract, rejects A's impact continuation and reports the old fact ID absent. The original client and a restarted, explicitly pinned reader continue A. `graph.paths` returns the four cited links across bounded work pages.
 - A real browser opens the historical consumer from the intent catalog. Its neighborhood equals the agent's at the same page size. Opening the evidence inspector shows the exact stored assertion the agent retrieved.
-- A generation becomes readable by ID only after publication. A missing assertion body, a missing selected native path edge and a revoked publication marker are exercised separately from genuine absence.
+- Current and historical reads require publication into the service’s configured repository and scope. A missing assertion body, a missing selected native path edge and a revoked verification seal are exercised separately from genuine absence.
+
+## Scoped publication and history
+
+The trusted fixture importer verifies the restored assertions, native edge presence, ranking blocks and read metadata, then seals each generation with its evidence digest. Sealed generations become visible to a scope when a publisher supplies the repository, scope name, snapshot ID, evidence digest and expected head revision. Use a null revision to create a scope. A single TDB2 update advances its head, records membership and writes an immutable transition receipt. Retrying the same transition returns its original receipt, even if another publication has since advanced the head. Read the current head to learn which generation is active.
+
+The service obtains repository and scope from deployment settings. An explicit historical snapshot must have a receipt and membership in that scope. The gate exercises competing publications, a withheld seal, retries after a lost response, rollback to an earlier generation, and isolation across repositories and scopes. The importer in this fixture starts with an empty database and one trusted staging writer. Resumable import into a live dataset, deployed credential routing and coordinated retirement are separate milestones.
+
+On Linux with iproute2 installed, the runner creates and removes its own database. It discovers the kernel-assigned port from the launched Java process.
+
+```sh
+FUSEKI_JAR=/path/to/fuseki.jar WEFTLET_BROWSER_EXECUTABLE=/usr/bin/chromium \
+  bash scripts/agent-read-study/run.sh
+```
 
 ## How the reader works
 
