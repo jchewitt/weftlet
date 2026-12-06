@@ -7,6 +7,7 @@ import type {
   GraphCatalog,
   GraphFactDetail
 } from '@weftlet/core';
+import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
 import { graphPredicates } from '@weftlet/core';
 import { sha256, stableJsonDigest } from '../../src/infrastructure/util.js';
 import { FusekiImpactReader, type ImpactIndexManifest } from '../../src/storage/fuseki/impact-index.js';
@@ -44,9 +45,6 @@ export type Summary = {
   catalog: GraphCatalog;
   impactIndex: ImpactIndexManifest;
 };
-export const generation = (repo: string, snapshot: string) =>
-  iri('generation', sha256(JSON.stringify([repo, snapshot])));
-
 export class Dataset {
   readBytes = 0;
   constructor(readonly endpoint: string) {}
@@ -83,6 +81,7 @@ export class GenerationReader {
   private constructor(
     readonly db: Dataset,
     readonly graph: string,
+    readonly publications: FusekiPublications,
     readonly saved: Omit<GraphSnapshot, 'facts'>,
     readonly summary: Summary,
     rankDigest: string
@@ -107,22 +106,19 @@ export class GenerationReader {
       }
     );
   }
-  static async open(db: Dataset, graph?: string) {
-    const ref =
-      graph ??
-      (await db.rows('SELECT ?g WHERE { w:scope w:head ?g }').then((rows) => {
-        if (rows.length !== 1) throw Error('Expected one published head');
-        return '<' + rows[0]!.g + '>';
-      }));
-    if (!ref || !/^<urn:weftlet:study:generation:[0-9a-f]{64}>$/.test(ref)) throw Error('Invalid generation');
+  static async open(db: Dataset, repository: string, scope: string, snapshot?: string) {
+    const publications = new FusekiPublications(db, repository, scope);
+    const { graph: ref, evidenceDigest } = await publications.resolve(snapshot);
     const result = await db.rows(
-      `SELECT ?e ?summary ?rankDigest WHERE { ${ref} w:published true . GRAPH ${ref} { ${ref} w:envelope ?e ; w:summary ?summary ; w:rankDigest ?rankDigest } }`
+      `SELECT ?e ?summary ?rankDigest WHERE { GRAPH ${ref} { ${ref} w:envelope ?e ; w:summary ?summary ; w:rankDigest ?rankDigest } }`
     );
     if (result.length !== 1) throw Error('Unknown published generation');
     const saved = JSON.parse(result[0]!.e!) as Omit<GraphSnapshot, 'facts'>;
-    if (generation(saved.manifest.repositoryId, saved.manifest.snapshotId) !== ref)
+    if (saved.manifest.repositoryId !== repository || generation(repository, saved.manifest.snapshotId) !== ref)
       throw Error('Generation identity mismatch');
-    return new GenerationReader(db, ref, saved, JSON.parse(result[0]!.summary!), result[0]!.rankDigest!);
+    const summary = JSON.parse(result[0]!.summary!) as Summary;
+    if (summary.digest !== evidenceDigest) throw Error('Generation digest mismatch');
+    return new GenerationReader(db, ref, publications, saved, summary, result[0]!.rankDigest!);
   }
   private get membership() {
     return `GRAPH ${this.graph} { ?slot w:payload ?b ; w:ordinal ?ord . }`;
@@ -250,10 +246,8 @@ export class GenerationReader {
   service(): ExplorerReadService {
     const snapshot = snapshotContext(this.saved.manifest);
     const pinned = async () => {
-      const rows = await this.db.rows(
-        `SELECT ?digest WHERE { ${this.graph} w:published true . GRAPH ${this.graph} { ${this.graph} w:digest ?digest } }`
-      );
-      if (rows.length !== 1 || rows[0]!.digest !== this.summary.digest) throw Error('Lost generation pin');
+      const pin = await this.publications.resolve(this.saved.manifest.snapshotId);
+      if (pin.evidenceDigest !== this.summary.digest) throw Error('Lost generation pin');
     };
     return {
       snapshotIdentity: snapshot,

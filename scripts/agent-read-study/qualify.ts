@@ -28,13 +28,14 @@ import { parseImpactScanRequest } from '../../src/graph/impact-request.js';
 import { stableJsonDigest } from '../../src/infrastructure/util.js';
 import { writeImpactIndex } from '../../src/storage/fuseki/impact-index.js';
 import { buildPair } from './fixture.js';
-import { Dataset, GenerationReader, generation } from './reader.js';
+import { Dataset, GenerationReader } from './reader.js';
+import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
 
 const wire = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 const handle = (snapshot: GraphSnapshot) => generation(snapshot.manifest.repositoryId, snapshot.manifest.snapshotId);
 async function connect(endpoint: string, expected: GraphSnapshot, explicitPin?: string) {
-  // A fresh HTTP process receives only the database URL and optional generation handle.
-  const server = fork(resolve('scripts/agent-read-study/serve.ts'), [endpoint, ...(explicitPin ? [explicitPin] : [])], {
+  // The deployment fixes the repository and scope for every client of this process.
+  const server = fork(resolve('scripts/agent-read-study/serve.ts'), [endpoint, expected.manifest.repositoryId, 'default', ...(explicitPin ? [explicitPin] : [])], {
     execArgv: ['--import', 'tsx'],
     stdio: ['ignore', 'ignore', 'inherit', 'ipc']
   });
@@ -140,8 +141,46 @@ async function run(endpoint: string, larger: boolean) {
     )?.object.id;
     assert.ok(symbol, 'Expected the owner document to bind the changed producer symbol');
     await promisify(execFile)('python3', [resolve('scripts/agent-read-study/stage.py'), endpoint, work]);
-    await assert.rejects(GenerationReader.open(db, handle(b)), /Unknown published/);
-    await db.update(`INSERT DATA { ${handle(a)} w:published true . w:scope w:head ${handle(a)} }`);
+    const repository = a.manifest.repositoryId;
+    const publications = new FusekiPublications(db, repository, 'default');
+    const snapA = a.manifest.snapshotId, snapB = b.manifest.snapshotId;
+    const digestA = (await indexes.read(snapA)).digest, digestB = (await indexes.read(snapB)).digest;
+    await assert.rejects(GenerationReader.open(db, repository, 'default', snapB), /Unknown published/);
+    const lostReply = new FusekiPublications({
+      rows: query => db.rows(query),
+      async update(statement) {
+        await db.update(statement);
+        throw Error('Simulated lost commit acknowledgement');
+      }
+    }, repository, 'default');
+    await assert.rejects(lostReply.publish(snapA, digestA, null), /lost commit acknowledgement/);
+    const first = await publications.publish(snapA, digestA, null);
+    assert.equal(await publications.publish(snapA, digestA, null), first);
+    // An interrupted import can leave all payloads in place without its final verification seal.
+    const sealB = `GRAPH <urn:weftlet:publication:v1> { ${handle(b)} <urn:weftlet:publication:verifiedDigest> "${digestB}" }`;
+    await db.update(`DELETE DATA { ${sealB} }`);
+    await assert.rejects(publications.publish(snapB, digestB, first), /Publication conflict/);
+    assert.equal((await publications.resolve()).revision, first);
+    await assert.rejects(publications.resolve(snapB), /Unknown published/);
+    await db.update(`INSERT DATA { ${sealB} }`);
+    await assert.rejects(publications.publish(snapB, '0'.repeat(64), first), /Publication conflict/);
+    assert.equal((await publications.resolve()).revision, first);
+    await assert.rejects(GenerationReader.open(db, repository, 'other', snapA), /Unknown published/);
+    await assert.rejects(GenerationReader.open(db, 'public/other', 'default', snapA), /Unknown published/);
+    await assert.rejects(new FusekiPublications(db, 'public/other', 'default').publish(snapA, digestA, null), /Publication conflict/);
+    // Even a dangling second head must be detected before joining to its receipt.
+    const extraHead = `GRAPH <urn:weftlet:publication:v1> { ?scope <urn:weftlet:publication:head> <urn:weftlet:invalid-head> }`;
+    const sourceHead = `GRAPH <urn:weftlet:publication:v1> { ?scope <urn:weftlet:publication:head> <urn:weftlet:publication:revision:${first}> }`;
+    await db.update(`INSERT { ${extraHead} } WHERE { ${sourceHead} }`);
+    await assert.rejects(publications.resolve(), /Unknown published|ambiguous/);
+    await assert.rejects(publications.publish(snapB, digestB, first), /Publication conflict/);
+    await db.update(`DELETE { ${extraHead} } WHERE { ${sourceHead} }`);
+    const racing = new FusekiPublications(db, repository, 'race');
+    const outcomes = await Promise.allSettled([racing.publish(snapA, digestA, null), racing.publish(snapB, digestB, null)]);
+    assert.equal(outcomes.filter(result => result.status === 'fulfilled').length, 1);
+    const loser = outcomes[0]!.status === 'fulfilled' ? snapB : snapA;
+    await assert.rejects(racing.resolve(loser), /Unknown published/);
+    assert.equal((await publications.resolve()).revision, first);
     const client = await connect(endpoint, a);
     try {
       const snapshotId = a.manifest.snapshotId;
@@ -194,8 +233,10 @@ async function run(endpoint: string, larger: boolean) {
       assert.deepEqual(path, wire(await paths.paths(pathQuery)));
       assert.ok(path.search.continuation);
       // Only this transaction publishes B. A's reader, browser and MCP all keep their pin.
-      await db.update(`DELETE { w:scope w:head ${handle(a)} } INSERT { w:scope w:head ${handle(b)} . ${handle(b)} w:published true }
-        WHERE { w:scope w:head ${handle(a)} }`);
+      const second = await publications.publish(snapB, digestB, first);
+      // A delayed retry of A returns its original receipt and leaves B current.
+      assert.equal(await publications.publish(snapA, digestA, null), first);
+      assert.equal((await publications.resolve()).revision, second);
       const newClient = await connect(endpoint, b);
       try {
         const current = { ...query, snapshotId: b.manifest.snapshotId };
@@ -234,7 +275,7 @@ async function run(endpoint: string, larger: boolean) {
         path.paths[0]?.factIds,
         h.steps.map((s) => s.factId)
       );
-      const resumed = await connect(endpoint, a, handle(a));
+      const resumed = await connect(endpoint, a, snapA);
       try {
         const coldPair = await Promise.all([resumed.tool('impact.scan', next), resumed.tool('impact.scan', query)]);
         assert.deepEqual(coldPair, [await oracle(next), initial]);
@@ -280,6 +321,22 @@ async function run(endpoint: string, larger: boolean) {
       assert.equal(missing.facts.length, 0);
       assert.ok(missing.diagnostics.missingIntent.items.length);
       assert.match(consumerFact, /^[0-9a-f]{64}$/);
+      // Roll back and advance on the separate racing scope while preserving its receipt chain.
+      const initialRaceHead = await racing.resolve();
+      const nextId = initialRaceHead.graph === handle(a) ? snapB : snapA;
+      const nextDigest = nextId === snapA ? digestA : digestB;
+      const move = await racing.publish(nextId, nextDigest, initialRaceHead.revision!);
+      const backId = nextId === snapA ? snapB : snapA;
+      const rollback = await racing.publish(backId, initialRaceHead.evidenceDigest, move);
+      assert.notEqual(rollback, initialRaceHead.revision);
+      await assert.rejects(racing.publish(backId, initialRaceHead.evidenceDigest, initialRaceHead.revision!), /Publication conflict/);
+      assert.equal(await racing.publish(nextId, nextDigest, initialRaceHead.revision!), move);
+      assert.equal((await racing.resolve()).revision, rollback);
+      const storedDigest = `GRAPH ${handle(a)} { ${handle(a)} w:digest "${digestA}" }`;
+      await db.update(`DELETE DATA { ${storedDigest} }`);
+      assert.equal((await fetch(client.url + '/explorer.json')).status, 400);
+      await db.update(`INSERT DATA { ${storedDigest} }`);
+      assert.equal((await fetch(client.url + '/explorer.json')).status, 200);
       const triple = `GRAPH ${handle(a)} { ?s ?p ?o }`;
       const membership = `GRAPH ${handle(a)} { <urn:weftlet:study:fact:${consumerFact}> w:payload ?b }`;
       const endpoints = membership + ' ?b rdf:subject ?s ; rdf:predicate ?p ; rdf:object ?o .';
@@ -290,7 +347,8 @@ async function run(endpoint: string, larger: boolean) {
       await db.update(`DELETE { ?b w:record ?record } WHERE { ${membership} ?b w:record ?record }`);
       await assert.rejects(client.tool('graph.fact', { factId: consumerFact }), /HTTP 400/);
       assert.equal((await fetch(client.url + '/explorer.json')).status, 200);
-      await db.update(`DELETE DATA { ${handle(a)} w:published true }`);
+      await db.update(`DELETE DATA { GRAPH <urn:weftlet:publication:v1> {
+        ${handle(a)} <urn:weftlet:publication:verifiedDigest> "${digestA}" } }`);
       assert.equal((await fetch(client.url + '/explorer.json')).status, 400);
       console.log(
         JSON.stringify(
