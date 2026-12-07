@@ -6,8 +6,7 @@ on:
       - '.github/workflows/fuseki-publication.yml'
       - 'src/storage/fuseki/**'
       - 'scripts/agent-read-study/**'
-      - 'scripts/generation-study/layout.py'
-      - 'scripts/generation-study/run.py'
+      - 'src/application/delivery/**'
   push:
     branches: [main]
     paths: *paths

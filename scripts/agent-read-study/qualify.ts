@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { execFile, fork } from 'node:child_process';
-import { promisify } from 'node:util';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { fork } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -23,10 +22,11 @@ import { SnapshotImpactQueryService } from '../../src/graph/query.js';
 import { SnapshotGraphPathService } from '../../src/graph/paths.js';
 import { SnapshotGraphExplorationService } from '../../src/graph/neighborhood.js';
 import { SnapshotGraphDiscoveryService } from '../../src/graph/discovery.js';
-import { isDeclaredFact } from '../../src/graph/coverage-facts.js';
 import { parseImpactScanRequest } from '../../src/graph/impact-request.js';
-import { stableJsonDigest } from '../../src/infrastructure/util.js';
-import { writeImpactIndex } from '../../src/storage/fuseki/impact-index.js';
+import { checkImportControls } from './import-controls.js';
+import { exportSnapshot } from '../../src/application/delivery/export.js';
+import { stageFusekiBundle } from '../../src/application/delivery/fuseki.js';
+import { importFusekiGeneration } from '../../src/storage/fuseki/import.js';
 import { buildPair } from './fixture.js';
 import { Dataset, GenerationReader } from './reader.js';
 import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
@@ -104,43 +104,16 @@ async function run(endpoint: string, larger: boolean) {
     const discovery = new SnapshotGraphDiscoveryService(store, indexes);
     const paths = new SnapshotGraphPathService(store, indexes);
     const neighbors = new SnapshotGraphExplorationService(store, indexes);
-    for (const [tag, s] of [
-      ['a', a],
-      ['b', b]
-    ] as const) {
-      const index = await indexes.read(s.manifest.snapshotId);
-      const declared = [
-        ...new Set(
-          s.facts
-            .filter(isDeclaredFact)
-            .flatMap((f) => [f.subject, f.object])
-            .filter((n) => n.kind === 'Capability')
-            .map((n) => n.id)
-        )
-      ];
-      const impactIndex = await writeImpactIndex(s.facts, index.digest, async (digest, bytes) => {
-        await writeFile(join(work, digest + '.rank'), bytes);
-      });
-      await writeFile(join(work, tag + '.json'), JSON.stringify(s));
-      await writeFile(
-        join(work, tag + '-projection.json'),
-        JSON.stringify({
-          rankDigest: stableJsonDigest(impactIndex),
-          summary: {
-            impactIndex,
-            digest: index.digest,
-            code: index.code,
-            declared,
-            catalog: await discovery.catalog({ snapshotId: s.manifest.snapshotId })
-          }
-        })
-      );
-    }
+    assert.equal((await db.rows('SELECT * WHERE { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } } LIMIT 1')).length, 0,
+      'The destructive qualification requires a fresh disposable database');
+    await checkImportControls(db);
+    const indexA = await indexes.read(a.manifest.snapshotId);
+    const catalogA = await discovery.catalog({ snapshotId: a.manifest.snapshotId });
+    await importFusekiGeneration(db, indexA, catalogA);
     const symbol = a.facts.find(
       (f) => f.subject.id === 'workflow:publish' && f.predicate === 'implementedBy' && f.object.kind === 'CodeSymbol'
     )?.object.id;
     assert.ok(symbol, 'Expected the owner document to bind the changed producer symbol');
-    await promisify(execFile)('python3', [resolve('scripts/agent-read-study/stage.py'), endpoint, work]);
     const repository = a.manifest.repositoryId;
     const publications = new FusekiPublications(db, repository, 'default');
     const snapA = a.manifest.snapshotId, snapB = b.manifest.snapshotId;
@@ -155,15 +128,13 @@ async function run(endpoint: string, larger: boolean) {
     }, repository, 'default');
     await assert.rejects(lostReply.publish(snapA, digestA, null), /lost commit acknowledgement/);
     const first = await publications.publish(snapA, digestA, null);
+    // A published generation from the earlier layout has the same evidence and seal but no import journal.
+    await db.update(`DELETE { GRAPH <urn:weftlet:publication:v1> { ${handle(a)} ?p ?o } } WHERE {
+      GRAPH <urn:weftlet:publication:v1> { VALUES ?p { <urn:weftlet:import:input> <urn:weftlet:import:complete> <urn:weftlet:import:part> }
+        ${handle(a)} ?p ?o } }`);
+    await assert.rejects(importFusekiGeneration(db, indexA, catalogA), /different or unmanaged/);
     assert.equal(await publications.publish(snapA, digestA, null), first);
-    // An interrupted import can leave all payloads in place without its final verification seal.
-    const sealB = `GRAPH <urn:weftlet:publication:v1> { ${handle(b)} <urn:weftlet:publication:verifiedDigest> "${digestB}" }`;
-    await db.update(`DELETE DATA { ${sealB} }`);
-    await assert.rejects(publications.publish(snapB, digestB, first), /Publication conflict/);
-    assert.equal((await publications.resolve()).revision, first);
-    await assert.rejects(publications.resolve(snapB), /Unknown published/);
-    await db.update(`INSERT DATA { ${sealB} }`);
-    await assert.rejects(publications.publish(snapB, '0'.repeat(64), first), /Publication conflict/);
+    await assert.rejects(publications.publish(snapA, '0'.repeat(64), first), /Publication conflict/);
     assert.equal((await publications.resolve()).revision, first);
     await assert.rejects(GenerationReader.open(db, repository, 'other', snapA), /Unknown published/);
     await assert.rejects(GenerationReader.open(db, 'public/other', 'default', snapA), /Unknown published/);
@@ -173,14 +144,8 @@ async function run(endpoint: string, larger: boolean) {
     const sourceHead = `GRAPH <urn:weftlet:publication:v1> { ?scope <urn:weftlet:publication:head> <urn:weftlet:publication:revision:${first}> }`;
     await db.update(`INSERT { ${extraHead} } WHERE { ${sourceHead} }`);
     await assert.rejects(publications.resolve(), /Unknown published|ambiguous/);
-    await assert.rejects(publications.publish(snapB, digestB, first), /Publication conflict/);
+    await assert.rejects(publications.publish(snapA, digestA, first), /Publication conflict/);
     await db.update(`DELETE { ${extraHead} } WHERE { ${sourceHead} }`);
-    const racing = new FusekiPublications(db, repository, 'race');
-    const outcomes = await Promise.allSettled([racing.publish(snapA, digestA, null), racing.publish(snapB, digestB, null)]);
-    assert.equal(outcomes.filter(result => result.status === 'fulfilled').length, 1);
-    const loser = outcomes[0]!.status === 'fulfilled' ? snapB : snapA;
-    await assert.rejects(racing.resolve(loser), /Unknown published/);
-    assert.equal((await publications.resolve()).revision, first);
     const client = await connect(endpoint, a);
     try {
       const snapshotId = a.manifest.snapshotId;
@@ -232,6 +197,44 @@ async function run(endpoint: string, larger: boolean) {
       let path = await client.tool<GraphPaths>('graph.paths', pathQuery);
       assert.deepEqual(path, wire(await paths.paths(pathQuery)));
       assert.ok(path.search.continuation);
+      const indexB = await indexes.read(snapB);
+      const catalogB = await discovery.catalog({ snapshotId: snapB });
+      const transfer = join(work, 'successor');
+      const bundle = await exportSnapshot(join(fixture.root, 'context-graph.config.json'), { snapshotId: snapB, output: transfer });
+      await assert.rejects(stageFusekiBundle(db, transfer, '0'.repeat(64)), /manifest integrity mismatch/);
+      const writer = fork(resolve('scripts/agent-read-study/interrupt-import.ts'), [endpoint, transfer, bundle.manifestSha256], {
+        execArgv: ['--import', 'tsx'], stdio: ['ignore', 'ignore', 'inherit', 'ipc']
+      });
+      const stopped = once(writer, 'exit');
+      try {
+        const checkpoint = await Promise.race([once(writer, 'message').then(([msg]) => msg), stopped.then(() => {
+          throw Error('Importer exited before the interruption point');
+        })]);
+        assert.equal(checkpoint, 'two committed fact batches');
+        assert.deepEqual(await client.tool('impact.scan', query), initial);
+        await assert.rejects(publications.publish(snapB, digestB, first), /Publication conflict/);
+      } finally { writer.kill('SIGKILL'); await stopped; }
+      assert.equal((await publications.resolve()).revision, first);
+      await assert.rejects(publications.resolve(snapB), /Unknown published/);
+      const fresh = new Dataset(endpoint);
+      await assert.rejects(importFusekiGeneration(fresh, indexB, { ...catalogB, markdown: 'different projection' }),
+        /different or unmanaged/);
+      const resumedStage = await stageFusekiBundle(fresh, transfer, bundle.manifestSha256);
+      const [overlap] = await db.rows(`SELECT (COUNT(DISTINCT ?body) AS ?total) WHERE {
+        GRAPH ${handle(a)} { ?old w:payload ?body } GRAPH ${handle(b)} { ?new w:payload ?body } }`);
+      const sharedBodies = Number(overlap?.total);
+      assert.ok(sharedBodies > 0);
+      assert.equal(resumedStage.reusedParts, 2);
+      assert.ok(resumedStage.submittedParts > 0);
+      assert.equal((await publications.resolve()).revision, first);
+      await assert.rejects(publications.resolve(snapB), /Unknown published/);
+      assert.equal((await stageFusekiBundle(fresh, transfer, bundle.manifestSha256)).alreadySealed, true);
+      const racing = new FusekiPublications(db, repository, 'race');
+      const outcomes = await Promise.allSettled([racing.publish(snapA, digestA, null), racing.publish(snapB, digestB, null)]);
+      assert.equal(outcomes.filter(result => result.status === 'fulfilled').length, 1);
+      const loser = outcomes[0]!.status === 'fulfilled' ? snapB : snapA;
+      await assert.rejects(racing.resolve(loser), /Unknown published/);
+      assert.equal((await publications.resolve()).revision, first);
       // Only this transaction publishes B. A's reader, browser and MCP all keep their pin.
       const second = await publications.publish(snapB, digestB, first);
       // A delayed retry of A returns its original receipt and leaves B current.
@@ -355,6 +358,7 @@ async function run(endpoint: string, larger: boolean) {
           {
             snapshots: [a, b].map((s) => ({ facts: s.facts.length, commit: s.manifest.commitSha })),
             reachable: initial.exploration.reachableFacts,
+            resumedStage, sharedBodies,
             firstImpactPayloads: firstRead,
             firstImpactMs,
             rankBase64Bytes: firstStats.rankBase64Bytes,

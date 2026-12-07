@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { sha256, type GraphSnapshot } from '@weftlet/core';
 import { safeTransferPath } from '../../storage/transfer-files.js';
 import { parseJsonChunks } from '../../storage/streaming-json.js';
-import { assertBundle, manifestByteLimit, validDigest, type SnapshotBundle } from './contract.js';
+import { assertBundle, manifestByteLimit, transferLimit, validDigest, type SnapshotBundle } from './contract.js';
 import { sameValue, validateSnapshotRecords } from './validation.js';
 
 /** Bound bytes on the stream being consumed, including if the input changes during startup. */
@@ -56,4 +56,15 @@ export async function readHostedSnapshot(input: string, bundle: SnapshotBundle) 
   const snapshot = await parseJsonChunks<GraphSnapshot>(verifiedChunks());
   assertBundleSnapshot(bundle, await validateSnapshotRecords(snapshot, {}));
   return snapshot;
+}
+
+/** A digest-pinned reader for a snapshot-only transfer. The caller coordinates reads of the input directory. */
+export async function openSnapshotBundleStore(input: string, expectDigest: string, maxBytes?: number) {
+  const bundle = await readBundleManifest(input, expectDigest, transferLimit(maxBytes));
+  if (bundle.files.length !== 1) throw Error('Use a snapshot-only bundle exported without --include-semantic');
+  const id = bundle.snapshot.snapshotId;
+  return { id, store: {
+    read: async (requested: string) => requested === id ? readHostedSnapshot(input, bundle) : undefined,
+    readRevision: async (requested: string) => requested === id ? expectDigest : undefined,
+  } };
 }
