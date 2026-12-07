@@ -1,8 +1,7 @@
 import { SnapshotImpactQueryService } from '../graph/query.js';
 import type { ImpactScanRequest } from '@weftlet/core';
 import { resolve } from 'node:path';
-import { readBundleManifest, readHostedSnapshot } from './delivery/read-bundle.js';
-import { transferLimit } from './delivery/contract.js';
+import { openSnapshotBundleStore } from './delivery/read-bundle.js';
 import { coordinateMethods, withManagedCacheAccess } from '../storage/coordination/managed-access.js';
 import { loadConfig } from '../configuration/config.js';
 import { resolveStorageRoot } from '../configuration/cache.js';
@@ -35,13 +34,7 @@ export async function createExplorerService(configPath: string, snapshotId: stri
 export async function createBundleExplorerService(directory: string, expectDigest: string, maxBytes?: number) {
   const input = resolve(directory);
   return withManagedCacheAccess([input], async () => {
-    const bundle = await readBundleManifest(input, expectDigest, transferLimit(maxBytes));
-    if (bundle.files.length !== 1) throw Error('Serve a snapshot-only bundle exported without --include-semantic');
-    const id = bundle.snapshot.snapshotId;
-    const store: RevisionedSnapshotReader = {
-      read: async requested => requested === id ? readHostedSnapshot(input, bundle) : undefined,
-      readRevision: async requested => requested === id ? expectDigest : undefined,
-    };
+    const { id, store } = await openSnapshotBundleStore(input, expectDigest, maxBytes);
     return buildExplorerService(store, id, []);
   });
 }
