@@ -4,7 +4,8 @@ set -euo pipefail
 jar=$(realpath "${FUSEKI_JAR:?Set FUSEKI_JAR to the Fuseki 5.6.0 server jar}")
 command -v ss >/dev/null || { echo 'The automatic Linux runner requires iproute2 (ss)' >&2; exit 1; }
 dir=$(mktemp -d)
-mkdir "$dir/tdb"
+volume="$dir/tdb"
+mkdir "$volume"
 pid=
 stop_server() {
   if [[ -n "$pid" ]]; then
@@ -19,7 +20,7 @@ cleanup() {
 }
 trap cleanup EXIT
 start_server() {
-  (cd "$dir" && exec java -Djava.net.preferIPv4Stack=true -Xmx3g -jar "$jar" --localhost --tdb2 --update --loc="$dir/tdb" --port 0 /study) >"$dir/server.log" 2>&1 &
+  (cd "$dir" && exec java -Djava.net.preferIPv4Stack=true -Xmx3g -jar "$jar" --localhost --tdb2 --update --loc="$volume" --port 0 /study) >"$dir/server.log" 2>&1 &
   pid=$!
   # Confirm the process we started is alive before sending the qualification its endpoint.
   for i in {1..60}; do
@@ -50,10 +51,37 @@ if [[ "${1:-}" == --budget-volume && $# == 1 ]]; then
   phase retire
   stop_server
   measure retired
-  java -Xmx3g -cp "$jar" tdb2.tdbcompact --loc="$dir/tdb" --deleteOld
+  java -Xmx3g -cp "$jar" tdb2.tdbcompact --loc="$volume" --deleteOld
   measure compacted
   start_server
   phase verify
+  recovery() { FUSEKI_JAR="$jar" python3 scripts/agent-read-study/recovery.py "$@"; }
+  if recovery backup "$volume" "$dir/live"; then exit 1; fi
+  test ! -e "$dir/live/dataset.nq.gz"
+  stop_server
+  digest=$(recovery backup "$volume" "$dir/backup")
+  archive="$dir/backup/dataset.nq.gz"
+  # A failed restore or an occupied destination cannot replace the original.
+  if recovery restore "$archive" "$volume" "$digest"; then exit 1; fi
+  wrong=$(printf '%064d' 0)
+  if recovery restore "$archive" "$dir/rejected" "$wrong"; then exit 1; fi
+  test ! -e "$dir/rejected"
+  restored=$(recovery restore "$archive" "$dir/recovered" "$digest")
+  test "$digest" = "$restored"
+  if recovery restore "$archive" "$volume/Data-9999" "$digest"; then exit 1; fi
+  if recovery backup "$volume" "$dir/recovered/tdb/Data-9999"; then exit 1; fi
+  test ! -e "$volume/Data-9999"
+  test ! -e "$dir/recovered/tdb/Data-9999"
+  volume="$dir/recovered/tdb"
+  recovery backup "$volume" "$dir/roundtrip" >/dev/null
+  # Compare every quad for this public fixture (no blank nodes). TDB iteration order may change.
+  sorted_quads() { gzip -dc -- "$1" | LC_ALL=C sort -T "$dir" | sha256sum; }
+  original_quads=$(sorted_quads "$archive")
+  restored_quads=$(sorted_quads "$dir/roundtrip/dataset.nq.gz")
+  test "$original_quads" = "$restored_quads"
+  echo "Restored all $(gzip -dc -- "$archive" | wc -l) public quads from $(stat -c %s "$archive") archive bytes"
+  start_server
+  phase verify-restored
 else
   pnpm exec tsx scripts/agent-read-study/qualify.ts "$endpoint" "$@"
 fi
