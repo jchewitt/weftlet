@@ -82,10 +82,11 @@ export class FusekiPublications {
     const selector = snapshot === undefined
       ? `${this.scope} ${head} ?revision . FILTER NOT EXISTS { ${this.scope} ${head} ?otherHead FILTER (?otherHead != ?revision) }`
       : `VALUES ?graph { ${generation(this.repository, snapshot)} }`;
-    const rows = await this.db.rows(`SELECT DISTINCT ?graph ?digest ${snapshot === undefined ? '?revision' : ''} WHERE {
+    const rows = await this.db.rows(`SELECT DISTINCT ?graph ?digest ?savedSnapshot ${snapshot === undefined ? '?revision' : ''} WHERE {
       GRAPH ${catalog} { ${selector} ${this.scope} ${member} ?graph .
         ?revision ${owner} ${this.scope} ; ${target} ?graph ; ${digestPredicate} ?digest .
         ?graph ${verified} ?digest .
+        OPTIONAL { ?graph ${term('snapshot')} ?savedSnapshot }
         FILTER NOT EXISTS { ?graph ${verified} ?other FILTER (?other != ?digest) } }
       GRAPH ?graph { ?graph ${stagedDigest} ?digest .
         FILTER NOT EXISTS { ?graph ${stagedDigest} ?extra FILTER (?extra != ?digest) } } } LIMIT 2`);
@@ -101,7 +102,9 @@ export class FusekiPublications {
     if (!/^urn:weftlet:study:generation:[a-f0-9]{64}$/.test(row.graph ?? '')) throw Error('Invalid published graph');
     const revisionPrefix = 'urn:weftlet:publication:revision:';
     if (snapshot === undefined && !row.revision?.startsWith(revisionPrefix)) throw Error('Invalid head revision');
-    return { graph: '<' + row.graph + '>', evidenceDigest: digest(row.digest!),
+    if (row.savedSnapshot !== undefined && generation(this.repository, row.savedSnapshot) !== '<' + row.graph + '>')
+      throw Error('Registered snapshot identity differs from the published graph');
+    return { ...(row.savedSnapshot !== undefined ? { snapshotId: row.savedSnapshot } : {}), graph: '<' + row.graph + '>', evidenceDigest: digest(row.digest!),
       revision: snapshot === undefined ? digest(row.revision!.slice(revisionPrefix.length)) : undefined };
   }
 }

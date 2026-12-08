@@ -5,6 +5,10 @@ on:
     paths: &paths
       - '.github/workflows/fuseki-publication.yml'
       - 'src/storage/fuseki/**'
+      - 'src/interfaces/hosted-publication.ts'
+      - 'src/interfaces/cli.ts'
+      - 'src/cli.ts'
+      - 'package.json'
       - 'src/storage/retention/history-policy.ts'
       - 'scripts/agent-read-study/**'
       - 'src/application/delivery/**'

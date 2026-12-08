@@ -75,7 +75,8 @@ try {
     }
     if (expectedName === '@weftlet/toolkit') {
       for (const asset of [
-        'dist/cli.js', 'dist/mcp.js',
+        'dist/cli.js', 'dist/mcp.js', 'dist/interfaces/hosted-publication.js', 'dist/storage/fuseki/connection.js',
+        'docs/guides/HOSTED-PUBLICATION.md',
         'dist/storage/coordination/managed-access.js', 'dist/storage/coordination/managed-root.js',
         'dist/storage/coordination/snapshot-access.js', 'docs/guides/CACHE-COORDINATION.md', 'docs/guides/CACHE-REMOVAL.md',
         'docs/guides/COMPACT-SNAPSHOTS.md', 'dist/storage/compact-snapshot.js',

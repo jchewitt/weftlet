@@ -91,6 +91,12 @@ if [[ "${1:-}" == --budget-volume && $# == 1 ]]; then
   phase verify-restored
 elif [[ "${1:-}" == --low-volume && $# == 1 ]]; then
   test "$(stat -c %d "$volume")" != "$(stat -c %d "$dir")"
+  host="$dir/installed-host"
+  mkdir "$host"
+  (cd packages/core && pnpm pack --pack-destination "$host" >/dev/null)
+  pnpm pack --pack-destination "$host" >/dev/null
+  (cd "$host" && npm install --prefer-offline --ignore-scripts --no-audit --no-fund ./*.tgz >/dev/null)
+  export WEFTLET_QUALIFIED_CLI="$host/node_modules/@weftlet/toolkit/dist/cli.js"
   pressure_phase() { pnpm exec tsx scripts/agent-read-study/low-volume.ts "$endpoint" "$volume" "$dir" "$1"; }
   pressure_phase pressure
   stop_server

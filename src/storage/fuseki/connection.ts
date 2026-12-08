@@ -1,0 +1,44 @@
+import type { PublicationConnection } from './publication.js';
+
+type Row = Record<string, string>;
+const prefix = `PREFIX w: <urn:weftlet:study:> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> `;
+
+export class FusekiDataset implements PublicationConnection {
+  readBytes = 0;
+  constructor(readonly endpoint: string) {
+    if (!/^http:\/\/127\.0\.0\.1:\d+\/[\w-]+$/.test(endpoint))
+      throw Error('Expected a private loopback Fuseki dataset URL');
+  }
+  async rows(query: string): Promise<Row[]> {
+    const response = await fetch(this.endpoint + '/query', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+      headers: { 'Content-Type': 'application/sparql-query', Accept: 'application/sparql-results+json' },
+      body: prefix + query
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw Error(`Fuseki query failed (HTTP ${response.status})`);
+    }
+    const bytes = await response.arrayBuffer();
+    this.readBytes += bytes.byteLength;
+    const result = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
+      results: { bindings: Record<string, { value: string }>[] };
+    };
+    return result.results.bindings.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v.value])));
+  }
+  async update(query: string) {
+    const response = await fetch(this.endpoint + '/update', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+      headers: { 'Content-Type': 'application/sparql-update' },
+      body: prefix + query
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw Error(`Fuseki update failed (HTTP ${response.status})`);
+    }
+  }
+}
