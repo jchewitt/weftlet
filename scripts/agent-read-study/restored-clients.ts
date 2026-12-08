@@ -27,6 +27,7 @@ export async function checkRestoredClients(service: ExplorerReadService, expecte
       await page.goto(api.url);
       await page.waitForFunction(() => document.querySelector('#status')?.textContent?.includes('enter a node'));
       await page.locator('#related button').filter({ hasText: expected.subject.label }).first().click();
+      await page.waitForFunction(label => document.querySelector('#scope')?.textContent === label, expected.subject.label);
       const detail = page.locator(`details[data-fact-id="${expected.id}"]`);
       await page.locator('.relationship-group').filter({ has: detail }).locator(':scope > summary').click();
       await detail.locator(':scope > summary').click();
