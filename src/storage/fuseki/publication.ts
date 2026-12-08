@@ -5,6 +5,7 @@ const catalog = '<urn:weftlet:publication:v1>';
 const term = (name: string) => '<urn:weftlet:publication:' + name + '>';
 const head = term('head');
 const member = term('member');
+const rollback = term('rollback');
 const verified = term('verifiedDigest');
 const target = term('generation');
 const owner = term('scope');
@@ -47,17 +48,19 @@ export class FusekiPublications {
     const id = receipt(revision);
     const old = previous === null ? undefined : receipt(previous);
     const current = old
-      ? `${this.scope} ${head} ${old} . FILTER NOT EXISTS { ${this.scope} ${head} ?other FILTER (?other != ${old}) }`
+      ? `${this.scope} ${head} ${old} . ${old} ${target} ?previousGeneration . FILTER NOT EXISTS { ${this.scope} ${head} ?other FILTER (?other != ${old}) }`
       : `FILTER NOT EXISTS { ${this.scope} ${head} ?other }`;
     // A SPARQL update can succeed with zero solutions. The immutable transition
     // receipt distinguishes a committed update (including a lost response) from a conflict.
-    await this.db.update(`DELETE { GRAPH ${catalog} { ${old ? this.scope + ' ' + head + ' ' + old : ''} } }
-      INSERT { GRAPH ${catalog} { ${this.scope} ${head} ${id} ; ${member} ${graph} .
+    await this.db.update(`DELETE { GRAPH ${catalog} { ${old ? this.scope + ' ' + head + ' ' + old + ' .' : ''} ${this.scope} ${rollback} ?older } }
+      INSERT { GRAPH ${catalog} { ${this.scope} ${head} ${id} ; ${member} ${graph} ; ${rollback} ?rollbackGeneration .
         ${id} ${owner} ${this.scope} ; ${target} ${graph} ; ${digestPredicate} ${fingerprint} } }
       WHERE { GRAPH ${catalog} { ${graph} ${verified} ${fingerprint} .
         FILTER NOT EXISTS { ${graph} ${verified} ?otherDigest FILTER (?otherDigest != ${fingerprint}) }
         FILTER NOT EXISTS { ${id} ${owner} ?existing }
-        ${current} }
+        OPTIONAL { ${this.scope} ${rollback} ?older }
+        ${current}
+        ${old ? `BIND(IF(?previousGeneration = ${graph}, ?older, ?previousGeneration) AS ?rollbackGeneration)` : ''} }
         GRAPH ${graph} { ${graph} ${stagedDigest} ${fingerprint} .
           FILTER NOT EXISTS { ${graph} ${stagedDigest} ?extra FILTER (?extra != ${fingerprint}) } } }`);
     const rows = await this.db.rows(`SELECT ?digest WHERE { GRAPH ${catalog} {
@@ -80,6 +83,13 @@ export class FusekiPublications {
         FILTER NOT EXISTS { ?graph ${verified} ?other FILTER (?other != ?digest) } }
       GRAPH ?graph { ?graph ${stagedDigest} ?digest .
         FILTER NOT EXISTS { ?graph ${stagedDigest} ?extra FILTER (?extra != ?digest) } } } LIMIT 2`);
+    if (!rows.length && snapshot !== undefined) {
+      const graph = generation(this.repository, snapshot);
+      const retired = await this.db.rows(`SELECT (1 AS ?ok) WHERE {
+        GRAPH ${catalog} { ${this.scope} ${member} ${graph} }
+        GRAPH <urn:weftlet:retention:v1> { ${graph} <urn:weftlet:retention:retired> ?input } } LIMIT 1`);
+      if (retired.length) throw Error('Historical generation retired from hosted storage');
+    }
     if (rows.length !== 1) throw Error('Unknown published generation or ambiguous publication');
     const row = rows[0]!;
     if (!/^urn:weftlet:study:generation:[a-f0-9]{64}$/.test(row.graph ?? '')) throw Error('Invalid published graph');
