@@ -1,6 +1,6 @@
 import { ImportJournal } from '../../src/storage/fuseki/import-journal.js';
 import { generation } from '../../src/storage/fuseki/publication.js';
-import { Dataset } from './reader.js';
+import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
 
 const [endpoint, repository, snapshot] = process.argv.slice(2);
 const graph = generation(repository!, snapshot!);

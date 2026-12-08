@@ -1,6 +1,6 @@
 # Publish a saved graph to private Fuseki
 
-The candidate toolkit can publish a verified snapshot bundle to Apache Jena Fuseki 5.6.0 with TDB2. A producer exports a committed graph in CI. An operator on the database host installs the toolkit and publishes those saved bytes. The host needs Node 24 and local access to the private database. Extraction credentials and the source checkout stay on the producer.
+Toolkit 0.17.0 adds publication of a verified snapshot bundle to Apache Jena Fuseki 5.6.0 with TDB2. A producer exports a committed graph in CI. An operator on the database host installs the toolkit and publishes those saved bytes. The host needs Node 24 and local access to the private database. Extraction credentials and the source checkout stay on the producer.
 
 1. On the producer, export the snapshot and record the returned `manifestSha256` in trusted deployment configuration. Transfer the bundle to private storage on the host.
 
@@ -41,4 +41,4 @@ The bundle input limit defaults to 2 GiB. For a reviewed larger export, pass `--
 
 After interruption or a low-space refusal, restore host capacity and retry the identical input and expected revision. The import reuses verified checkpoints. An unchanged replay of a completed transition returns its original receipt. A competing head change requires checking which deployment won and choosing whether to proceed with the new head. The manifest digest authenticates the bundle bytes relative to your trusted deployment record. The evidence digest identifies the indexed generation. The revision identifies the transition for this repository and scope.
 
-The packaged bundle-backed viewer and MCP can use the same producer export. Native Fuseki-backed reader deployment has a separate qualification. The public recovery and retention procedures run from the Weftlet source checkout. [Serve a verified bundle](../VIEWER.md#serve-ci-evidence-from-another-machine) · [Hosted implementation and qualification](../SELF-HOSTED-GRAPH-PLAN.md)
+Start the installed reader for the published scope and connect your browser and MCP client. [Serve a saved graph from Fuseki](HOSTED-FUSEKI.md). The bundle reader can also use the original producer export. The public recovery and retention procedures run from the Weftlet source checkout. [Serve a verified bundle](../VIEWER.md#serve-ci-evidence-from-another-machine) · [Hosted implementation and qualification](../SELF-HOSTED-GRAPH-PLAN.md)

@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { FusekiHistoryBudget } from '../../src/storage/fuseki/history-budget.js';
 import { parseHistoryChoice } from '../../src/storage/retention/history-policy.js';
-import { Dataset } from './reader.js';
+import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
 
 const [command, endpoint, policyFile, ...extra] = process.argv.slice(2);
 if (!['preview', 'maintain'].includes(command ?? '') || !policyFile || extra.length ||

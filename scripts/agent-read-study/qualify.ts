@@ -10,6 +10,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import type {
   ContextPack,
   GraphFactDetail,
+  GraphCatalog,
   GraphNeighborhood,
   GraphPaths,
   GraphPathsRequest,
@@ -29,7 +30,8 @@ import { exportSnapshot } from '../../src/application/delivery/export.js';
 import { stageFusekiBundle } from '../../src/application/delivery/fuseki.js';
 import { importFusekiGeneration } from '../../src/storage/fuseki/import.js';
 import { buildPair } from './fixture.js';
-import { Dataset, GenerationReader } from './reader.js';
+import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
+import { GenerationReader } from '../../src/application/fuseki/reader.js';
 import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
 
 const wire = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -320,6 +322,22 @@ async function run(endpoint: string, larger: boolean) {
         assert.deepEqual(JSON.parse(await detail.locator('pre').innerText()), proof.fact);
       } finally {
         await browser.close();
+      }
+      // Qualify all navigation facets and exactly reproduce the filesystem continuations.
+      for (const view of ['intent', 'contracts', 'implementation', 'evidence', 'all'] as const) {
+        const q = { snapshotId, view, maxNodes: 3 };
+        const firstPage = await client.tool<GraphCatalog>('graph.catalog', q);
+        assert.deepEqual(firstPage, wire(await discovery.catalog(q)));
+        const continuation = firstPage.selection.continuation;
+        if (continuation) {
+          assert.deepEqual(await client.tool('graph.catalog', { ...q, continuation }),
+            wire(await discovery.catalog({ ...q, continuation })));
+          await assert.rejects(client.tool('graph.catalog', { ...q, search: 'changed', continuation }), /HTTP 400/);
+        }
+      }
+      for (const search of ['dispatch', 'docs/delivery.md', 'missing-public-search']) {
+        const q = { snapshotId, view: 'all' as const, search, maxNodes: 7 };
+        assert.deepEqual(await client.tool('graph.catalog', q), wire(await discovery.catalog(q)));
       }
       const absent = { ...query, symbols: ['code:symbol:unknown-fixture-anchor'] };
       const missing = await client.tool<ContextPack>('impact.scan', absent);

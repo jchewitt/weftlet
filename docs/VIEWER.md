@@ -98,7 +98,7 @@ produce the same graph records and pass SHACL/projection tests. No Figma adapter
 
 ## JavaScript client for saved graph reads
 
-In the next toolkit candidate, a browser or Node application can import the lightweight client directly. Start the local viewer, then pass its printed service URL and the exact saved snapshot ID.
+Starting with 0.17.0, a browser or Node application can import the lightweight client directly. Start the local viewer, then pass its printed service URL and the exact saved snapshot ID.
 
 ```js
 import { createGraphReadClient } from '@weftlet/toolkit/client';
@@ -111,11 +111,16 @@ if (page.nodes.length) {
 }
 ```
 
-The client uses `POST api/v1/query` relative to the service directory and pins every read to the supplied snapshot ID. Pass `contentDigest` from a trusted manifest for an additional identity check. `fact` and `paths` accept the same bounded query fields as their CLI equivalents. The server retains the original local endpoint for existing callers. The [self-hosted plan](SELF-HOSTED-GRAPH-PLAN.md) tracks remote access and PostgreSQL.
+The client uses `POST api/v1/query` relative to the service directory and pins every read to the supplied snapshot ID. Pass `contentDigest` from a trusted manifest for an additional identity check. `fact` and `paths` accept the same bounded query fields as their CLI equivalents. The server retains the original local endpoint for existing callers. The same client connects to a [private Fuseki reader](guides/HOSTED-FUSEKI.md).
 
 ## Serve CI evidence from another machine
 
-**Availability.** Bundle serving is in the next minor candidate after 0.16.0. To try this change before publication, install the paired core and toolkit archives built from the candidate on the host (see [local candidate installation](RELEASING.md)). Run its installed binary with `npx --no-install weftlet`.
+Bundle serving is available from 0.17.0. Install the same release on your producer and reader host, then use the installed CLI.
+
+```sh
+npm install --save-exact @weftlet/toolkit@0.17.0 @weftlet/core@0.17.0
+npx --no-install weftlet --help
+```
 
 **Build once in the producer checkout.** Export the exact committed snapshot. Record the returned `manifestSha256` in your trusted deployment configuration. Transfer the output directory to the host as a private artifact. The default export contains the graph and its manifest. Keep the separate semantic cache on the producer.
 
@@ -157,3 +162,7 @@ const page = await graph.catalog({ view: 'intent', maxNodes: 10 });
 ```
 
 The host needs the exported bundle and installed package. The viewer reports the saved commit, coverage and authority with checkout freshness unavailable. Plan memory for one full snapshot and its query index. The default bundle limit is 2 GiB of input bytes, configurable up to 16 GiB with `--max-bytes`. Measure startup and resident memory with your own snapshot. The service accepts four concurrent bounded queries. A development agent can query the same service using the [hosted MCP instructions](guides/AGENTS.md#use-a-self-hosted-snapshot). PostgreSQL and consumer-scale deployment qualification follow in the [self-hosting plan](SELF-HOSTED-GRAPH-PLAN.md).
+
+## Browse a hosted Fuseki generation
+
+Start an installed reader on a published scope. The viewer and MCP share the pinned database generation, catalog, proof inspector and bounded traversal. [Serve a saved graph from Fuseki](guides/HOSTED-FUSEKI.md)

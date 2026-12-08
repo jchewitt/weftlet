@@ -1,5 +1,6 @@
 import { startExplorerServer } from '../../src/visualization/explorer-server.js';
-import { Dataset, GenerationReader } from './reader.js';
+import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
+import { GenerationReader } from '../../src/application/fuseki/reader.js';
 
 const [endpoint, repository, scope, pin] = process.argv.slice(2);
 const reader = await GenerationReader.open(new Dataset(endpoint!), repository!, scope!, pin);

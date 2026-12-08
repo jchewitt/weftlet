@@ -1,0 +1,6 @@
+**
+!archives/
+!archives/*.tgz
+!jena-fuseki-server.jar
+!Fuseki.Dockerfile
+!Toolkit.Dockerfile

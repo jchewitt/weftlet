@@ -13,7 +13,8 @@ Start with the path that matches your task:
 | Install managed GitHub workflows | [CI setup](guides/CI-SETUP.md) |
 | Generate evidence in CI and deliver it to developers | [CI and evidence delivery](guides/CI.md) |
 | Transfer a verified saved snapshot to a local project | [Snapshot delivery](guides/SNAPSHOT-DELIVERY.md) |
-| Publish a verified snapshot to private Fuseki (candidate) | [Hosted publication guide](guides/HOSTED-PUBLICATION.md) |
+| Publish a verified snapshot to private Fuseki (0.17.0+) | [Hosted publication guide](guides/HOSTED-PUBLICATION.md) |
+| Serve the same Fuseki generation to agents and the viewer | [Self-hosted reader and optional Compose deployment](guides/HOSTED-FUSEKI.md) |
 | Configure history targets/indefinite retention (0.11.0+) | [History policy](guides/CACHE-HISTORY.md) |
 | Schedule reviewed history cleanup across new generations | [Recurring history maintenance](guides/CACHE-MAINTENANCE.md) |
 | Remove reviewed history (0.11.0+) | [Coordinated removal](guides/CACHE-REMOVAL.md) |
@@ -30,12 +31,7 @@ Start with the path that matches your task:
 | Assess a real-project trial | [Consumer trial](CONSUMER-TRIAL.md), [validation evidence](VALIDATION.md) |
 | Contribute or understand upcoming work | [Roadmap](ROADMAP.md), [0.10 plan](RELEASE-09-10-PLAN.md), [2.0 plan](WEFTLET-2.0-PLAN.md) |
 
-The guides describe the **0.10.0 release scope** unless explicitly marked as a later candidate. Check the [release overview](RELEASES.md)
-and installed package changelog for availability; a guide is not proof of npm
-publication. Manual setup paths remain documented for 0.9 installations.
-Client examples do not establish live authentication or agent behavior. Storage
-inspection and retention reviews are included; applying removal, configurable history retention
-and hosted approval remain separate work.
+Use the release overview and installed changelog to match a guide to your package version. The validation record distinguishes public fixture checks from consumer and platform results. The roadmap tracks managed approval and other planned work. [Release overview](RELEASES.md) · [Validation](VALIDATION.md) · [Roadmap](ROADMAP.md)
 
 ## Detailed graph and implementation references
 

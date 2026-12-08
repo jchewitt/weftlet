@@ -1,5 +1,13 @@
 # Validation evidence
 
+## Installed Fuseki reader and deployment qualification
+
+The installed CLI served a restored, private Fuseki 5.6.0/TDB2 dataset with all 15,206 public fixture quads. The producer's manifest content digest pinned a fresh stdio MCP client. That client and sandboxed Chromium each returned the full original assertion, including its citation and review status. The service required a project credential on API, metadata and asset routes in authenticated mode and refused another snapshot. No project checkout or model provider was used on the reader host.
+
+Two real TypeScript-indexed commits produced 15,537 facts apiece. For the pinned first generation, every catalog facet, its first continuation when present, and three literal searches matched the filesystem responses. The same run returned the four expected cross-domain proof steps, read twelve full proofs for its first 12-fact impact page and resumed two committed staging batches.
+
+The optional Compose test built images from the candidate archives, published a public bundle, queried its cited proof, recreated both services with the existing named volume and verified the exact same scoped revision and assertion. The local image build used the cloud executor's HTTPS proxy and its public CA trust bundle for npm downloads. TLS ingress, Portainer UI deployment, production sizing and private consumer acceptance require separate checks. [Operator and field guide](guides/HOSTED-FUSEKI.md)
+
 ## Persistent RDF reader qualification
 
 On November 30, 2026, two independent Node API processes served the public explorer fixture from the same on-disk Fuseki 5.6.0/TDB2 dataset. Sandboxed Chromium opened the viewer and selected Reserve inventory. A fresh stdio MCP client queried the same workflow. Both returned the complete filesystem neighborhood in the same order with matching citations, directions, coverage and frontier. A one-assertion continuation from the first API process resumed in the second. Exact fact, direction/predicate filters and absent node checks also passed. The same harness also passed on the Fluree 4.2.9 ledger-scoped HTTP route after a two-batch load. The largest complete-record response from either engine was three out of 308 facts. The harness uses a precomputed default catalog page to enter the viewer. Historical head switching and production-size request costs remain open. [Run the study](https://github.com/jchewitt/weftlet/blob/main/scripts/hosted-graph-study/README.md) · [Fluree HTTP history results and GraphDB assessment](GRAPH-BACKEND-EVALUATION.md)

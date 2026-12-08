@@ -223,7 +223,7 @@ versioned guide. Real-client verification remains distinct from protocol checks.
 
 ## Use a self-hosted snapshot
 
-The candidate after 0.16.0 supports a read-only MCP connection to a team's [bundle reader](../VIEWER.md#serve-ci-evidence-from-another-machine). Install matching host and client toolkit packages. Choose the agent client's stdio server configuration and supply the following command and arguments, using the path to the installed executable:
+Starting with 0.17.0, Weftlet supports a read-only MCP connection to a team's [Fuseki reader](HOSTED-FUSEKI.md) or [bundle reader](../VIEWER.md#serve-ci-evidence-from-another-machine). Install matching host and client toolkit packages. Choose the agent client's stdio server configuration and supply the following command and arguments, using the path to the installed executable:
 
 ```text
 weftlet-mcp --graph-url https://graph.example.org --snapshot <saved-id> --content-digest <saved-content-digest>

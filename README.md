@@ -103,7 +103,7 @@ npx weftlet viewer serve --snapshot "<snapshot-id>"
 ```
 
 The local explorer supports intent-first navigation, drag/pan/zoom and cited
-relationship drill-down. See the [viewer guide](docs/VIEWER.md) for portable reports and the [self-hosted reader candidate](docs/VIEWER.md#serve-ci-evidence-from-another-machine) for serving a CI snapshot from another machine.
+relationship drill-down. For team access in 0.17.0, serve a CI snapshot from a verified bundle or publish it to private Fuseki. [Viewer guide](docs/VIEWER.md) · [Self-hosted deployment](docs/guides/HOSTED-FUSEKI.md)
 
 ## Go deeper
 

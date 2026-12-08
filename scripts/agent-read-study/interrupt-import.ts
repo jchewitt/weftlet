@@ -1,5 +1,5 @@
 import { stageFusekiBundle } from '../../src/application/delivery/fuseki.js';
-import { Dataset } from './reader.js';
+import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
 
 const [endpoint, input, digest] = process.argv.slice(2);
 const db = new Dataset(endpoint!);

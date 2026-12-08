@@ -1,19 +1,65 @@
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
+import { dirname, join } from 'node:path';
+import { once } from 'node:events';
+import { request } from 'node:http';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { createInterface } from 'node:readline';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { chromium } from 'playwright-core';
 import type { GraphFact } from '@weftlet/core';
-import { startExplorerServer, type ExplorerReadService } from '../../src/visualization/explorer-server.js';
 
-/** Read the pre-backup fixture assertion through both public clients on the restored volume. */
-export async function checkRestoredClients(service: ExplorerReadService, expected: GraphFact) {
-  const api = await startExplorerServer(service, { port: 0 });
+async function withServer(cli: string, settings: string, args: string[], token: string,
+  check: (ready: { listenUrl: string; snapshotId: string; contentDigest: string }) => Promise<void>) {
+  const child = spawn(process.execPath, [cli, 'hosted', 'serve', '--settings', settings, '--port', '0', ...args],
+    { cwd: dirname(settings), env: { ...process.env, WEFTLET_VIEWER_TOKEN: token }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const done = once(child, 'exit');
+  const lines = createInterface({ input: child.stdout! });
+  try {
+    const [line] = await Promise.race([once(lines, 'line'), done.then(() => { throw Error('Installed hosted service exited before startup'); })]);
+    await check(JSON.parse(line));
+  } finally {
+    lines.close(); child.kill('SIGTERM'); await done;
+  }
+}
+
+/** Restart the installed service in an independent host directory and recover exact client evidence. */
+export async function checkRestoredClients(endpoint: string, repository: string, scope: string, settings: string, contentDigest: string, expected: GraphFact) {
+  const cli = process.env.WEFTLET_QUALIFIED_CLI!;
+  const token = randomBytes(32).toString('hex');
+  await writeFile(settings, JSON.stringify({ endpoint, repository, scope }), { flag: 'wx' });
+  await withServer(cli, settings, ['--public-origin', 'https://graph.example.org', '--snapshot', expected.snapshotId], token, async ready => {
+    // Model the TLS proxy's internal loopback hop with the real public Host.
+    const proxy = (path: string, authorized = false, body?: string) => new Promise<number>((ok, fail) => {
+      const req = request(ready.listenUrl + path, { method: body ? 'POST' : 'GET',
+        headers: { Host: 'graph.example.org', 'Content-Type': 'application/json',
+          ...(authorized ? { Authorization: 'Bearer ' + token } : {}) } }, response => {
+        response.resume(); ok(response.statusCode!);
+      });
+      req.on('error', fail); req.end(body);
+    });
+    for (const route of ['/', '/explorer.json', '/assets/app.js', '/api/v1/query'])
+      assert.equal(await proxy(route), 401);
+    assert.equal(await proxy('/explorer.json', true), 200);
+    const query = (snapshotId: string) => JSON.stringify({ method: 'graph.fact', params: { snapshotId, factId: expected.id } });
+    assert.equal(await proxy('/api/v1/query', true, query('other-scope')), 400);
+    assert.equal(await proxy('/api/v1/query', true, query(expected.snapshotId)), 200);
+  });
+  await withServer(cli, settings, [], token, async ready => {
+    assert.equal(ready.snapshotId, expected.snapshotId);
+    assert.equal(ready.contentDigest, contentDigest);
+    await readClients(ready.listenUrl, cli, contentDigest, expected);
+  });
+}
+
+async function readClients(url: string, cli: string, contentDigest: string, expected: GraphFact) {
   const agent = new Client({ name: 'recovery-qualification', version: '1' });
   try {
     await agent.connect(new StdioClientTransport({
       command: process.execPath,
-      args: [resolve('dist/mcp.js'), '--graph-url', api.url, '--snapshot', expected.snapshotId],
+      args: [join(dirname(cli), 'mcp.js'), '--graph-url', url, '--snapshot', expected.snapshotId, '--content-digest', contentDigest],
       stderr: 'pipe'
     }));
     const response = await agent.callTool({ name: 'graph.fact', arguments: { factId: expected.id } });
@@ -24,7 +70,7 @@ export async function checkRestoredClients(service: ExplorerReadService, expecte
     const browser = await chromium.launch({ executablePath: process.env.WEFTLET_BROWSER_EXECUTABLE, chromiumSandbox: true });
     try {
       const page = await browser.newPage();
-      await page.goto(api.url);
+      await page.goto(url);
       await page.waitForFunction(() => document.querySelector('#status')?.textContent?.includes('enter a node'));
       await page.locator('#related button').filter({ hasText: expected.subject.label }).first().click();
       await page.waitForFunction(label => document.querySelector('#scope')?.textContent === label, expected.subject.label);
@@ -35,6 +81,6 @@ export async function checkRestoredClients(service: ExplorerReadService, expecte
       assert.deepEqual(JSON.parse(await detail.locator('pre').innerText()), expected);
     } finally { await browser.close(); }
   } finally {
-    try { await agent.close(); } finally { await api.close(); }
+    await agent.close();
   }
 }

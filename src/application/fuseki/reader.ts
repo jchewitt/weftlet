@@ -1,5 +1,4 @@
-import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
-export { Dataset };
+import { FusekiDataset as Dataset } from '../../storage/fuseki/connection.js';
 import type {
   GraphFact,
   GraphSnapshot,
@@ -9,21 +8,22 @@ import type {
   GraphCatalog,
   GraphFactDetail
 } from '@weftlet/core';
-import { GenerationLease } from '../../src/storage/fuseki/lease.js';
-import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
+import { GenerationLease } from '../../storage/fuseki/lease.js';
+import { FusekiPublications, generation } from '../../storage/fuseki/publication.js';
 import { graphPredicates } from '@weftlet/core';
-import { sha256, stableJsonDigest } from '../../src/infrastructure/util.js';
-import { FusekiImpactReader, type ImpactIndexManifest } from '../../src/storage/fuseki/impact-index.js';
-import { readFusekiImpactBlocks } from '../../src/storage/fuseki/impact-block.js';
-import { parseGraphPathsRequest } from '../../src/graph/path-request.js';
-import { projectedPaths, GRAPH_PATHS_VERSION } from '../../src/graph/paths.js';
-import { projectedNeighborhood, GRAPH_NEIGHBORHOOD_VERSION } from '../../src/graph/neighborhood.js';
-import { parseGraphNeighborsRequest } from '../../src/graph/neighborhood-request.js';
-import { snapshotContext } from '../../src/graph/snapshot-context.js';
-import { renderGraphFact } from '../../src/graph/discovery.js';
-import { selectDiagnostics } from '../../src/graph/diagnostics.js';
-import type { SnapshotEvidenceIndex } from '../../src/graph/snapshot-index.js';
-import type { ExplorerReadService } from '../../src/visualization/explorer-server.js';
+import { sha256, stableJsonDigest } from '../../infrastructure/util.js';
+import { FusekiImpactReader, type ImpactIndexManifest } from '../../storage/fuseki/impact-index.js';
+import { readFusekiImpactBlocks } from '../../storage/fuseki/impact-block.js';
+import { parseGraphPathsRequest } from '../../graph/path-request.js';
+import { projectedPaths, GRAPH_PATHS_VERSION } from '../../graph/paths.js';
+import { projectedNeighborhood, GRAPH_NEIGHBORHOOD_VERSION } from '../../graph/neighborhood.js';
+import { parseGraphNeighborsRequest } from '../../graph/neighborhood-request.js';
+import { snapshotContext } from '../../graph/snapshot-context.js';
+import { renderGraphFact } from '../../graph/discovery.js';
+import { selectDiagnostics } from '../../graph/diagnostics.js';
+import type { SnapshotEvidenceIndex } from '../../graph/snapshot-index.js';
+import { FusekiCatalog } from './catalog.js';
+import type { ExplorerReadService } from '../../visualization/explorer-server.js';
 
 const ns = 'urn:weftlet:study:';
 const cg = 'https://context-graph.dev/record#';
@@ -47,7 +47,8 @@ export type Summary = {
   impactIndex: ImpactIndexManifest;
 };
 export class GenerationReader {
-  readonly records = { impact: 0, paths: 0, neighbors: 0, fact: 0, rankBlocks: 0, rankBase64Bytes: 0 };
+  readonly records = { impact: 0, paths: 0, neighbors: 0, fact: 0, rankBlocks: 0, rankBase64Bytes: 0, catalogProofs: 0 };
+  private readonly catalog: FusekiCatalog;
   private readonly ranker: FusekiImpactReader;
   private constructor(
     readonly db: Dataset,
@@ -77,6 +78,8 @@ export class GenerationReader {
         return ids.map((id) => proofs.get(id)!);
       }
     );
+    this.catalog = new FusekiCatalog(summary.catalog, () => this.ranker.catalogFacts(),
+      async ids => (await this.load(ids, 'catalogProofs')).map(row => row.fact), (version, query) => this.binding(version, query));
   }
   static async open(db: Dataset, repository: string, scope: string, snapshot?: string) {
     const publications = new FusekiPublications(db, repository, scope);
@@ -255,7 +258,7 @@ export class GenerationReader {
           evidenceDigest: this.summary.digest,
           repositoryId: this.saved.manifest.repositoryId,
           diagnostics: selectDiagnostics(this.saved, {}, [], [], []),
-          capabilities: { paths: true, search: false },
+          capabilities: { paths: true, search: true },
           predicates: graphPredicates
         };
       }),
@@ -263,11 +266,7 @@ export class GenerationReader {
       paths: this,
       exploration: this,
       discovery: {
-        catalog: async (q) => {
-          if (q.view !== 'intent' || q.search || q.continuation || q.maxNodes !== 24)
-            throw Error('Only initial catalog qualified');
-          return this.summary.catalog;
-        },
+        catalog: q => this.catalog.read(q),
         fact: async ({ factId }) => {
           const ids = await this.ids('VALUES ?slot { ' + iri('fact', factId) + ' }');
           const fact = (await this.load(ids, 'fact'))[0]?.fact;
