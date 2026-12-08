@@ -9,7 +9,8 @@ import { ImportJournal } from './import-journal.js';
 
 /** Internal staging boundary. Call with the verified, immutable local evidence and its catalog.
  * Publication remains a separate scope-specific compare-and-swap. */
-export async function importFusekiGeneration(db: PublicationConnection, index: SnapshotEvidenceIndex, catalog: GraphCatalog) {
+export async function importFusekiGeneration(db: PublicationConnection, index: SnapshotEvidenceIndex, catalog: GraphCatalog,
+  checkSpace?: () => Promise<void>) {
   const { facts, ...envelope } = index.snapshot;
   const { manifest } = envelope;
   const graph = generation(manifest.repositoryId, manifest.snapshotId);
@@ -28,6 +29,7 @@ export async function importFusekiGeneration(db: PublicationConnection, index: S
   const key = stableJsonDigest({ layout: 'fuseki-leased-import-v2', metadata });
   const legacyKey = stableJsonDigest({ layout: 'fuseki-import-v1', metadata });
   const journal = new ImportJournal(db, graph, key, index.digest, legacyKey);
+  await checkSpace?.();
   if (await journal.open()) return { alreadySealed: true, reusedParts: 0, submittedParts: 0 };
 
   const lease = await journal.acquireWriter();
@@ -40,7 +42,9 @@ export async function importFusekiGeneration(db: PublicationConnection, index: S
     let reusedParts = 0, submittedParts = 0;
     const write = async (name: string, build: () => Promise<string>) => {
       if (previous.delete(name)) { reusedParts++; return; }
-      await journal.write(name, await build(), lease); submittedParts++;
+      const triples = await build();
+      await checkSpace?.();
+      await journal.write(name, triples, lease); submittedParts++;
     };
     let ordinal = 0;
     for (const batch of factBatches(facts, manifest)) {
@@ -83,6 +87,7 @@ export async function importFusekiGeneration(db: PublicationConnection, index: S
         ${field('rankDigest')} ?rankDigest ; ${field('digest')} ?digest } }`);
     if (headers.length !== 1 || Object.entries(metadata).some(([k,v]) => headers[0]![k] !== v))
       throw Error('Staged metadata differs from verified input');
+    await checkSpace?.();
     await journal.finish(lease);
     return { alreadySealed: false, reusedParts, submittedParts };
   }

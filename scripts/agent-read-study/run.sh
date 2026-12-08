@@ -4,7 +4,13 @@ set -euo pipefail
 jar=$(realpath "${FUSEKI_JAR:?Set FUSEKI_JAR to the Fuseki 5.6.0 server jar}")
 command -v ss >/dev/null || { echo 'The automatic Linux runner requires iproute2 (ss)' >&2; exit 1; }
 dir=$(mktemp -d)
-volume="$dir/tdb"
+volumeParent=
+if [[ "${1:-}" == --low-volume ]]; then
+  testMount=${WEFTLET_TEST_MOUNT:?Set a dedicated empty 128 MiB tmpfs mount}
+  mountpoint -q "$testMount" && [[ -z "$(ls -A -- "$testMount")" ]] || { echo 'Expected an empty disposable mount' >&2; exit 1; }
+  volumeParent=$(mktemp -d -- "$testMount/qualification.XXXXXX")
+fi
+volume="${volumeParent:-$dir}/tdb"
 mkdir "$volume"
 pid=
 stop_server() {
@@ -17,6 +23,7 @@ stop_server() {
 cleanup() {
   stop_server || true
   rm -rf -- "$dir"
+  if [[ -n "$volumeParent" ]]; then rm -rf -- "$volumeParent"; fi
 }
 trap cleanup EXIT
 start_server() {
@@ -36,6 +43,7 @@ start_server() {
   echo 'Local Fuseki did not become ready' >&2
   exit 1
 }
+recovery() { FUSEKI_JAR="$jar" python3 scripts/agent-read-study/recovery.py "$@"; }
 start_server
 if [[ "${1:-}" == --budget-volume && $# == 1 ]]; then
   phase() { pnpm exec tsx scripts/agent-read-study/budget-volume.ts "$endpoint" "$1" "$dir/state.json"; }
@@ -55,7 +63,6 @@ if [[ "${1:-}" == --budget-volume && $# == 1 ]]; then
   measure compacted
   start_server
   phase verify
-  recovery() { FUSEKI_JAR="$jar" python3 scripts/agent-read-study/recovery.py "$@"; }
   if recovery backup "$volume" "$dir/live"; then exit 1; fi
   test ! -e "$dir/live/dataset.nq.gz"
   stop_server
@@ -82,6 +89,16 @@ if [[ "${1:-}" == --budget-volume && $# == 1 ]]; then
   echo "Restored all $(gzip -dc -- "$archive" | wc -l) public quads from $(stat -c %s "$archive") archive bytes"
   start_server
   phase verify-restored
+elif [[ "${1:-}" == --low-volume && $# == 1 ]]; then
+  test "$(stat -c %d "$volume")" != "$(stat -c %d "$dir")"
+  pressure_phase() { pnpm exec tsx scripts/agent-read-study/low-volume.ts "$endpoint" "$volume" "$dir" "$1"; }
+  pressure_phase pressure
+  stop_server
+  digest=$(recovery backup "$volume" "$dir/backup")
+  recovery restore "$dir/backup/dataset.nq.gz" "$dir/recovered" "$digest"
+  volume="$dir/recovered/tdb"
+  start_server
+  pressure_phase verify-restored
 else
   pnpm exec tsx scripts/agent-read-study/qualify.ts "$endpoint" "$@"
 fi
