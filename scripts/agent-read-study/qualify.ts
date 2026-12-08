@@ -23,6 +23,7 @@ import { SnapshotGraphPathService } from '../../src/graph/paths.js';
 import { SnapshotGraphExplorationService } from '../../src/graph/neighborhood.js';
 import { SnapshotGraphDiscoveryService } from '../../src/graph/discovery.js';
 import { parseImpactScanRequest } from '../../src/graph/impact-request.js';
+import { checkDeadWriter, checkRetention } from './retention-controls.js';
 import { checkImportControls } from './import-controls.js';
 import { exportSnapshot } from '../../src/application/delivery/export.js';
 import { stageFusekiBundle } from '../../src/application/delivery/fuseki.js';
@@ -106,6 +107,8 @@ async function run(endpoint: string, larger: boolean) {
     const neighbors = new SnapshotGraphExplorationService(store, indexes);
     assert.equal((await db.rows('SELECT * WHERE { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } } LIMIT 1')).length, 0,
       'The destructive qualification requires a fresh disposable database');
+    await checkRetention(db);
+    await checkDeadWriter(db);
     await checkImportControls(db);
     const indexA = await indexes.read(a.manifest.snapshotId);
     const catalogA = await discovery.catalog({ snapshotId: a.manifest.snapshotId });

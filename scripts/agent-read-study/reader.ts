@@ -7,6 +7,7 @@ import type {
   GraphCatalog,
   GraphFactDetail
 } from '@weftlet/core';
+import { GenerationLease } from '../../src/storage/fuseki/lease.js';
 import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
 import { graphPredicates } from '@weftlet/core';
 import { sha256, stableJsonDigest } from '../../src/infrastructure/util.js';
@@ -81,6 +82,7 @@ export class GenerationReader {
   private constructor(
     readonly db: Dataset,
     readonly graph: string,
+    private readonly lease: GenerationLease,
     readonly publications: FusekiPublications,
     readonly saved: Omit<GraphSnapshot, 'facts'>,
     readonly summary: Summary,
@@ -109,17 +111,37 @@ export class GenerationReader {
   static async open(db: Dataset, repository: string, scope: string, snapshot?: string) {
     const publications = new FusekiPublications(db, repository, scope);
     const { graph: ref, evidenceDigest } = await publications.resolve(snapshot);
-    const result = await db.rows(
-      `SELECT ?e ?summary ?rankDigest WHERE { GRAPH ${ref} { ${ref} w:envelope ?e ; w:summary ?summary ; w:rankDigest ?rankDigest } }`
-    );
-    if (result.length !== 1) throw Error('Unknown published generation');
-    const saved = JSON.parse(result[0]!.e!) as Omit<GraphSnapshot, 'facts'>;
-    if (saved.manifest.repositoryId !== repository || generation(repository, saved.manifest.snapshotId) !== ref)
-      throw Error('Generation identity mismatch');
-    const summary = JSON.parse(result[0]!.summary!) as Summary;
-    if (summary.digest !== evidenceDigest) throw Error('Generation digest mismatch');
-    return new GenerationReader(db, ref, publications, saved, summary, result[0]!.rankDigest!);
+    const lease = await GenerationLease.acquire(db, ref, 'reader',
+      `GRAPH <urn:weftlet:publication:v1> { ${ref} <urn:weftlet:publication:verifiedDigest> "${evidenceDigest}" }`);
+    try {
+      const result = await db.rows(
+        `SELECT ?e ?summary ?rankDigest WHERE { GRAPH ${ref} { ${ref} w:envelope ?e ; w:summary ?summary ; w:rankDigest ?rankDigest } }`
+      );
+      if (result.length !== 1) throw Error('Unknown published generation');
+      const saved = JSON.parse(result[0]!.e!) as Omit<GraphSnapshot, 'facts'>;
+      if (saved.manifest.repositoryId !== repository || generation(repository, saved.manifest.snapshotId) !== ref)
+        throw Error('Generation identity mismatch');
+      const summary = JSON.parse(result[0]!.summary!) as Summary;
+      if (summary.digest !== evidenceDigest) throw Error('Generation digest mismatch');
+      return new GenerationReader(db, ref, lease, publications, saved, summary, result[0]!.rankDigest!);
+    } catch (error) { await lease.close(); throw error; }
   }
+  private closing = false;
+  private readonly operations = new Set<Promise<unknown>>();
+
+  private async withOperation<T>(run: () => Promise<T>): Promise<T> {
+    if (this.closing) throw Error('Generation reader is closing');
+    const operation = Promise.resolve().then(run);
+    this.operations.add(operation);
+    try { return await operation; } finally { this.operations.delete(operation); }
+  }
+
+  async close() {
+    this.closing = true;
+    await Promise.allSettled([...this.operations]);
+    await this.lease.close();
+  }
+
   private get membership() {
     return `GRAPH ${this.graph} { ?slot w:payload ?b ; w:ordinal ?ord . }`;
   }
@@ -246,14 +268,15 @@ export class GenerationReader {
   service(): ExplorerReadService {
     const snapshot = snapshotContext(this.saved.manifest);
     const pinned = async () => {
+      await this.lease.assertActive();
       const pin = await this.publications.resolve(this.saved.manifest.snapshotId);
       if (pin.evidenceDigest !== this.summary.digest) throw Error('Lost generation pin');
     };
     return {
       snapshotIdentity: snapshot,
-      withOperation: (fn) => fn(),
+      withOperation: (fn) => this.withOperation(fn),
       pinned,
-      metadata: async () => {
+      metadata: () => this.withOperation(async () => {
         await pinned();
         return {
           version: 1,
@@ -265,7 +288,7 @@ export class GenerationReader {
           capabilities: { paths: true, search: false },
           predicates: graphPredicates
         };
-      },
+      }),
       impact: (q) => this.impact(q),
       paths: this,
       exploration: this,

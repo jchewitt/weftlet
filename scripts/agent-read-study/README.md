@@ -34,7 +34,7 @@ The toolkit importer stages one immutable generation at a time. It verifies stor
 
 The service obtains repository and scope from deployment settings. An explicit historical snapshot must have a receipt and membership in that scope. The gate exercises competing publications, a withheld seal, retries after a lost response, rollback to an earlier generation, and isolation across repositories and scopes. The test starts with a disposable empty database because its negative controls deliberately damage fixture data. The importer itself accepts an occupied database. The test converts A to the previous journal-free published layout, then starts a separate process to stage B from a digest-pinned snapshot-only CI export. After two committed batches, it queries A through MCP, kills the writer and resumes B from the original bundle. Same-input retries reuse database checkpoints; a conflicting import for the same immutable ID fails closed. Content-addressed assertions shared with A keep their existing bodies.
 
-The import journal binds its batch layout, generation metadata and ranking index to the input digest. Each batch writes its data and checkpoint in one TDB2 transaction. After resuming, verification checks every batch against its source, including skipped batches. A killed staging process can leave unsealed progress indefinitely; abandoned-stage reclamation belongs to the retention milestone. A sealed retry recognizes its matching receipt and digest. This assumes the database is private to cooperating writers. Each import verifies the local bundle and holds its evidence index in memory. Final verification also tracks distinct native edges for its triple count. The toolkit staging operation does not advance a scope head. Deployment configuration, credential routing and coordinated retirement remain separate milestones.
+The import journal binds its batch layout, generation metadata and ranking index to the input digest. Each batch writes its data and checkpoint in one TDB2 transaction. After resuming, verification checks every batch against its source, including skipped batches. A sealed retry recognizes its matching receipt and digest. This assumes the database is private to cooperating writers. Each import verifies the local bundle and holds its evidence index in memory. Final verification also tracks distinct native edges for its triple count. The toolkit staging operation does not advance a scope head. Deployment configuration and credential routing remain separate milestones.
 
 On Linux with iproute2 installed, the runner creates and removes its own database. It discovers the kernel-assigned port from the launched Java process.
 
@@ -42,6 +42,16 @@ On Linux with iproute2 installed, the runner creates and removes its own databas
 FUSEKI_JAR=/path/to/fuseki.jar WEFTLET_BROWSER_EXECUTABLE=/usr/bin/chromium \
   bash scripts/agent-read-study/run.sh
 ```
+
+## Hosted retention qualification
+
+The internal maintenance API prepares one named generation for retirement. Its plan identifies the import attempt, input digest, checkpoint count, and current blockers. Applying an eligible plan rechecks them inside the TDB2 transaction that removes the generation. Every scope protects its current generation and its previous distinct generation. Multiple explicit owner pins can independently protect the same history. Removing a pin releases only that owner's reference.
+
+The reader process holds a renewable lease while it serves its pinned generation. Each API query checks its pin before returning evidence. Importers must present a live grant in each batch and seal transaction. The default lease lasts two minutes by Fuseki's clock and renews every 30 seconds. A disconnected process that outlives its lease loses its grant. Retrying an unfinished upload acquires a fresh token. A cooperating reader needs narrowly scoped write access for lease bookkeeping at the backend. End users still access the read API.
+
+Retirement deletes the selected generation's memberships, native edges and rank blocks. A shared assertion body survives while any other named generation references it. Any live importer in the database pauses retirement because that importer may be about to reference an existing body. After a successful retirement, the receipt acknowledges repeated requests. Historical queries in a scope that previously published the generation report its retirement. A reclaimed unfinished upload can start again from the same verified input.
+
+These operations require a private dataset whose readers, publishers and importers all use the coordinated protocol. Drain older processes before enabling maintenance. Generations created before retention tracking are ineligible for deletion. An unfinished legacy journal blocks collection until its uploader completes. The resumed importer recognizes the original input key, while newly tracked stages require the lease-aware protocol key. The qualification uses explicit generation selection. Automatic budget selection, deployment credentials, and measuring physical space recovered after TDB2 compaction remain separate work.
 
 ## How the reader works
 

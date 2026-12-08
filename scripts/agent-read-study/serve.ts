@@ -7,7 +7,7 @@ const api = await startExplorerServer(reader.service(), { port: 0 });
 process.on('message', (message) => {
   if (message === 'stats') process.send?.({ ...reader.records, queryBytes: reader.db.readBytes });
 });
-process.on('disconnect', () => void api.close());
+process.on('disconnect', async () => { await api.close(); await reader.close(); });
 process.send?.({
   url: api.url,
   snapshot: reader.saved.manifest.snapshotId,
