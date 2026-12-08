@@ -1,6 +1,6 @@
 # Publish a saved graph to private Fuseki
 
-The candidate toolkit can publish a verified snapshot bundle to Apache Jena Fuseki 5.6.0 with TDB2. A producer exports a committed graph in CI. An operator on the database host installs the toolkit and publishes those saved bytes. The host needs Node 24 and local access to the private database. Extraction credentials and the source checkout stay on the producer.
+Toolkit 0.17.0 adds publication of a verified snapshot bundle to Apache Jena Fuseki 5.6.0 with TDB2. A producer exports a committed graph in CI. An operator on the database host installs the toolkit and publishes those saved bytes. The host needs Node 24 and local access to the private database. Extraction credentials and the source checkout stay on the producer.
 
 1. On the producer, export the snapshot and record the returned `manifestSha256` in trusted deployment configuration. Transfer the bundle to private storage on the host.
 
