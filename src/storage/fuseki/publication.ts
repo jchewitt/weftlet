@@ -42,7 +42,7 @@ export class FusekiPublications {
 
   /** Caller supplies the digest of the independently verified staged evidence. The revision
    * identifies a transition, so a delayed retry cannot rewind the head after rollback. */
-  async publish(snapshot: string, evidenceDigest: string, previous: string | null): Promise<string> {
+  async publish(snapshot: string, evidenceDigest: string, previous: string | null, checkSpace?: () => Promise<void>): Promise<string> {
     const graph = generation(this.repository, snapshot);
     const fingerprint = '"' + digest(evidenceDigest) + '"';
     const revision = hash([this.scope, previous, graph, evidenceDigest]);
@@ -53,6 +53,7 @@ export class FusekiPublications {
       : `FILTER NOT EXISTS { ${this.scope} ${head} ?other }`;
     // A SPARQL update can succeed with zero solutions. The immutable transition
     // receipt distinguishes a committed update (including a lost response) from a conflict.
+    await checkSpace?.();
     await this.db.update(`DELETE { GRAPH ${catalog} { ${old ? this.scope + ' ' + head + ' ' + old + ' .' : ''} ${this.scope} ${rollback} ?older } }
       INSERT { GRAPH ${catalog} { ${this.scope} ${head} ${id} ; ${member} ${graph} ; ${rollback} ?rollbackGeneration .
         ${id} ${owner} ${this.scope} ; ${target} ${graph} ; ${digestPredicate} ${fingerprint} .

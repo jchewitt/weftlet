@@ -37,3 +37,11 @@ jobs:
           echo "d28c1eaf703122ee628895a460c20fa4aa60a892f435d403ea8c036f241da1f8  $FUSEKI_JAR" | sha256sum --check
           bash scripts/agent-read-study/run.sh
           bash scripts/agent-read-study/run.sh --budget-volume
+      - name: Withhold publication on a nearly full private TDB2 volume
+        run: |
+          export PATH="$JAVA_HOME_21_X64/bin:$PATH" FUSEKI_JAR="$RUNNER_TEMP/fuseki.jar"
+          export WEFTLET_TEST_MOUNT
+          WEFTLET_TEST_MOUNT=$(mktemp -d)
+          sudo mount -t tmpfs -o "size=128m,mode=0700,uid=$(id -u),gid=$(id -g),nodev,nosuid,noexec" tmpfs "$WEFTLET_TEST_MOUNT"
+          trap 'sudo umount "$WEFTLET_TEST_MOUNT" && rmdir "$WEFTLET_TEST_MOUNT"' EXIT
+          bash scripts/agent-read-study/run.sh --low-volume

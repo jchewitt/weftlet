@@ -4,7 +4,13 @@ set -euo pipefail
 jar=$(realpath "${FUSEKI_JAR:?Set FUSEKI_JAR to the Fuseki 5.6.0 server jar}")
 command -v ss >/dev/null || { echo 'The automatic Linux runner requires iproute2 (ss)' >&2; exit 1; }
 dir=$(mktemp -d)
-volume="$dir/tdb"
+volumeParent=
+if [[ "${1:-}" == --low-volume ]]; then
+  testMount=${WEFTLET_TEST_MOUNT:?Set a dedicated empty 128 MiB tmpfs mount}
+  mountpoint -q "$testMount" && [[ -z "$(ls -A -- "$testMount")" ]] || { echo 'Expected an empty disposable mount' >&2; exit 1; }
+  volumeParent=$(mktemp -d -- "$testMount/qualification.XXXXXX")
+fi
+volume="${volumeParent:-$dir}/tdb"
 mkdir "$volume"
 pid=
 stop_server() {
@@ -17,6 +23,7 @@ stop_server() {
 cleanup() {
   stop_server || true
   rm -rf -- "$dir"
+  if [[ -n "$volumeParent" ]]; then rm -rf -- "$volumeParent"; fi
 }
 trap cleanup EXIT
 start_server() {
@@ -82,6 +89,8 @@ if [[ "${1:-}" == --budget-volume && $# == 1 ]]; then
   echo "Restored all $(gzip -dc -- "$archive" | wc -l) public quads from $(stat -c %s "$archive") archive bytes"
   start_server
   phase verify-restored
+elif [[ "${1:-}" == --low-volume && $# == 1 ]]; then
+  pnpm exec tsx scripts/agent-read-study/low-volume.ts "$endpoint" "$volume" "$dir"
 else
   pnpm exec tsx scripts/agent-read-study/qualify.ts "$endpoint" "$@"
 fi

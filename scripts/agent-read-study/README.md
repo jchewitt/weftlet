@@ -121,3 +121,29 @@ Restore verifies the archive before allocating a database, then hashes the strea
 Start an isolated private Fuseki instance on the recovered `tdb` and point a fresh read service at it. Verify the recorded current and rollback identities, owner pins, retirement receipts and an exact cited assertion through the viewer and MCP. Cut over only after those checks pass and writers to the old endpoint are fenced. Keep the previous volume available for rollback. Writes made after the backup require a separate replay or a newer backup before cutover.
 
 The Linux `--budget-volume` study above exercises these commands on a public dataset and opens the restored UI using `WEFTLET_BROWSER_EXECUTABLE` (sandboxed Chrome or Chromium). [Validation record](../../docs/VALIDATION.md#december-8-2026--hosted-dataset-backup-and-recovery)
+
+## Publish with a free-space floor
+
+The source-checkout publisher runs next to the private Fuseki service. It needs loopback SPARQL access and a local view of the **actual dataset directory**. Mount that directory read-only into the publisher if it runs in another mount namespace. The operator must match the endpoint to the mounted directory. Use the standard single-filesystem TDB2 layout, including its active data directory and index files. The publisher refuses a linked active data directory or a generation on another device.
+
+Create a private settings file for the target database, repository and scope. Choose the reserve from the measured batch, journal and concurrent-write overhead on that installation. This example reserves 1 GiB.
+
+```json
+{
+  "endpoint": "http://127.0.0.1:3030/weftlet",
+  "repository": "example/orders",
+  "scope": "ci",
+  "volume": "/srv/fuseki/tdb",
+  "minimumAvailableBytes": 1073741824
+}
+```
+
+From the built checkout, pass the snapshot-only CI bundle and its trusted manifest digest. Use `new` for the first publication in the scope.
+
+```sh
+pnpm exec tsx scripts/agent-read-study/publish.ts publisher.json "$BUNDLE_DIR" "$MANIFEST_SHA256" new
+```
+
+Save the returned `revision` with the deployment record. Supply that exact revision as the last argument when publishing its successor. The publisher verifies the bundle and repository, checks available bytes before new staging writes, and checks again before advancing the head. On a floor refusal, the previous publication remains readable. Free capacity on the dataset volume and repeat with the same bundle, digest and expected head. A partial stage resumes from its committed checkpoints.
+
+The reserve is independent of the eligible-history target. It has no maximum graph size. Disk availability is sampled between transactions. Peak space for a transaction, unrelated writers and filesystem failures still require operating headroom and independent backups. This command assumes trusted private operators on one host; public access and packaged deployment have their own qualification.
