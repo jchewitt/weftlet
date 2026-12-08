@@ -10,7 +10,8 @@ import { ImportJournal } from '../../src/storage/fuseki/import-journal.js';
 import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
 import { FusekiRetention } from '../../src/storage/fuseki/retention.js';
 import { startExplorerServer } from '../../src/visualization/explorer-server.js';
-import { Dataset, GenerationReader } from './reader.js';
+import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
+import { GenerationReader } from '../../src/application/fuseki/reader.js';
 
 // Only the named fixture grant is changed. Other leases keep the database clock.
 async function expireFixtureGrant(db: Dataset, graph: string, role: 'reader' | 'writer') {

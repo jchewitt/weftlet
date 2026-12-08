@@ -41,7 +41,7 @@ export function catalogOverview(index: SnapshotEvidenceIndex): GraphCatalog['ove
     ] };
 }
 export interface CatalogEntry { readonly summary: GraphCatalogNode; readonly search: readonly string[] }
-export function catalogEntries(index: SnapshotEvidenceIndex, view: GraphCatalogView, includedNodeIds?: ReadonlySet<string>): readonly CatalogEntry[] {
+export function catalogEntries(index: Pick<SnapshotEvidenceIndex, 'adjacency'>, view: GraphCatalogView, includedNodeIds?: ReadonlySet<string>): readonly CatalogEntry[] {
   const entries: CatalogEntry[] = [];
   const adjacency = includedNodeIds ? [...includedNodeIds].map(id => [id, index.adjacency.get(id) ?? []] as const) : index.adjacency;
   for (const [id, incident] of adjacency) {

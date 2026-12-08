@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, statfs, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { persistedJsonDigest, sha256 } from '@weftlet/core';
-import { explorerFixture } from '../../examples/explorer/fixture.js';
+import { volumeBundle } from './volume-bundle.js';
 import { stageFusekiBundle } from '../../src/application/delivery/fuseki.js';
 import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
 import { fusekiVolumeGuard } from '../../src/storage/fuseki/volume.js';
-import { Dataset, GenerationReader } from './reader.js';
+import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
+import { GenerationReader } from '../../src/application/fuseki/reader.js';
 
 const [endpoint, volume, work, phase] = process.argv.slice(2);
 if (!endpoint || !/^http:\/\/127\.0\.0\.1:\d+\/study$/.test(endpoint) || !volume || !work)
@@ -16,29 +16,13 @@ const db = new Dataset(endpoint);
 const repository = 'public/space-test', scope = 'ci';
 const publication = new FusekiPublications(db, repository, scope);
 
-async function bundle(id: string) {
-  const raw = explorerFixture(600);
-  const facts = raw.facts.map(f => ({ ...f, snapshotId: id }));
-  const snapshot = { ...raw, facts, manifest: { ...raw.manifest, repositoryId: repository, snapshotId: id,
-    extractorVersions: { assembly: 'standalone-graph-v12' }, configurationDigest: sha256('fixture'),
-    contentDigest: persistedJsonDigest(facts) } };
-  const directory = join(work!, id);
-  await mkdir(directory);
-  const data = JSON.stringify(snapshot), bytes = Buffer.byteLength(data);
-  const manifest = JSON.stringify({ format: 'weftlet-snapshot-bundle', version: 1, snapshot: snapshot.manifest,
-    exportingToolkitVersion: 'public-fixture', persistedGraphDigest: persistedJsonDigest(snapshot), payloadBytes: bytes,
-    files: [{ name: 'snapshot.json', bytes, sha256: sha256(data) }] });
-  await writeFile(join(directory, 'snapshot.json'), data);
-  await writeFile(join(directory, 'manifest.json'), manifest);
-  return { directory, hash: sha256(manifest), proof: facts[0]! };
-}
 function installed(...args: string[]) {
   const cli = process.env.WEFTLET_QUALIFIED_CLI;
   if (!cli) throw Error('Pack and install the candidate before starting the volume drill');
   return JSON.parse(execFileSync(process.execPath, [cli, 'hosted', ...args],
     { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
 }
-function publish(settings: string, input: Awaited<ReturnType<typeof bundle>>, previous: string) {
+function publish(settings: string, input: Awaited<ReturnType<typeof volumeBundle>>, previous: string) {
   return installed('publish', '--settings', settings, '--bundle', input.directory,
     '--expect-digest', input.hash, '--expect-head', previous);
 }
@@ -67,7 +51,7 @@ if (phase === 'verify-restored') {
   const settings = join(work, 'publisher.json');
   await writeFile(settings, JSON.stringify({ endpoint, repository, scope, volume, minimumAvailableBytes: floor }));
 
-  const a = await bundle('A'), b = await bundle('B');
+  const a = await volumeBundle(work, repository, 'A'), b = await volumeBundle(work, repository, 'B');
   const first = publish(settings, a, 'new');
   assert.deepEqual(installed('status', '--settings', settings), {
     repository, scope, snapshotId: 'A', revision: first.revision, evidenceDigest: first.evidenceDigest

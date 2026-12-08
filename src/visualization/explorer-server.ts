@@ -61,10 +61,13 @@ async function query(service: ReadMethods, snapshotId: string, value: unknown): 
   });
 }
 
-/** Bind loopback in both modes. A hosted origin requires authenticated reads on every route. */
-export async function startExplorerServer(service: ExplorerReadService | ExplorerService, options: { port?: number; assetsRoot?: URL; sourceUrlTemplate?: string; hostedAccess?: HostedAccess } = {}) {
+/** Loopback by default. A container-facing listener requires authenticated proxy mode. */
+export async function startExplorerServer(service: ExplorerReadService | ExplorerService, options: { port?: number; listenHost?: '127.0.0.1' | '0.0.0.0'; assetsRoot?: URL; sourceUrlTemplate?: string; hostedAccess?: HostedAccess } = {}) {
   const identity = 'snapshotIdentity' in service ? service.snapshotIdentity : service.index.snapshot.manifest;
   const port = options.port ?? 4173;
+  const host = options.listenHost ?? '127.0.0.1';
+  if (host !== '127.0.0.1' && !(host === '0.0.0.0' && options.hostedAccess))
+    throw Error('A non-loopback listener requires an authenticated HTTPS proxy origin');
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid viewer port');
   if (options.sourceUrlTemplate) sourceLink({ path: 'README.md', startLine: 1, endLine: 1,
     commitSha: identity.commitSha, digest: '' }, options.sourceUrlTemplate);
@@ -110,7 +113,7 @@ export async function startExplorerServer(service: ExplorerReadService | Explore
   });
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
-  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
   actualPort = (server.address() as { port: number }).port;
   return { url: `http://127.0.0.1:${actualPort}`, close: async () => {
     server.closeAllConnections(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

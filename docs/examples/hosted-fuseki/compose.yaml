@@ -1,0 +1,64 @@
+services:
+  fuseki:
+    build:
+      context: .
+      dockerfile: Fuseki.Dockerfile
+    volumes:
+      - dataset:/data
+    # Fuseki listens only on loopback inside this network namespace. The port
+    # forwarded to the host is the authenticated Weftlet API's port.
+    ports:
+      - "127.0.0.1:${WEFTLET_PORT:-4173}:4173"
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/3030; printf 'GET /$$/ping HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; read -r status <&3; [[ $$status == *' 200 '* ]]"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  api:
+    build: &toolkit
+      context: .
+      dockerfile: Toolkit.Dockerfile
+    network_mode: service:fuseki
+    depends_on:
+      fuseki:
+        condition: service_healthy
+    environment:
+      WEFTLET_VIEWER_TOKEN: ${WEFTLET_VIEWER_TOKEN:?Set a private project read credential}
+    configs:
+      - source: settings
+        target: /etc/weftlet.json
+    command: ["hosted", "serve", "--settings", "/etc/weftlet.json", "--public-origin", "${WEFTLET_PUBLIC_ORIGIN:?Set the dedicated HTTPS proxy origin}", "--listen-host", "0.0.0.0", "--port", "4173"]
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+
+  publisher:
+    profiles: [operator]
+    build: *toolkit
+    network_mode: service:fuseki
+    depends_on:
+      fuseki:
+        condition: service_healthy
+    configs:
+      - source: settings
+        target: /etc/weftlet.json
+    volumes:
+      - dataset:/data:ro
+      - type: bind
+        source: ./bundles
+        target: /bundles
+        read_only: true
+        bind:
+          create_host_path: false
+    command: ["hosted", "status", "--settings", "/etc/weftlet.json"]
+    read_only: true
+    tmpfs: [/tmp]
+
+configs:
+  settings:
+    file: ./settings.json
+volumes:
+  dataset:

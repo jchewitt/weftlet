@@ -88,7 +88,7 @@ On its first impact query the process reads batches of up to eight ranking block
 
 Use `--larger` after the endpoint to include twelve extra indexed TypeScript modules across the three domains. It requires another fresh disposable dataset. Both runs keep the same anchor, page size, depth and independent owner-to-worker assertions. They also test concurrent cold requests on a restarted reader and concurrent first/continuation pages on a warm reader.
 
-The reported query bytes count decoded SPARQL HTTP response bodies received by the API during those requests, including the base64 block literals. The separate index-byte count measures only those base64 literals. Reader startup metadata and HTTP headers are outside that measurement. Each timing is one shared-host observation. Production configuration, sustained load, project authorization and retention during active reads remain open. The study catalog supports the initial intent page.
+The reported query bytes count decoded SPARQL HTTP response bodies received by the API during those requests, including the base64 block literals. The separate index-byte count measures only those base64 literals. Reader startup metadata and HTTP headers are outside that measurement. Each timing is one shared-host observation. Production configuration, sustained load, project authorization and retention during active reads remain open. The default intent page is persisted. Other catalog facets, literal search and continuations reuse the verified ranking index. The returned representative nodes and citations come from their complete saved assertions.
 
 [Hosted backend decision](../../docs/GRAPH-BACKEND-EVALUATION.md)
 
@@ -124,7 +124,7 @@ The Linux `--budget-volume` study above exercises these commands on a public dat
 
 ## Publish with a free-space floor
 
-The source-checkout publisher runs next to the private Fuseki service. It needs loopback SPARQL access and a local view of the **actual dataset directory**. Mount that directory read-only into the publisher if it runs in another mount namespace. The operator must match the endpoint to the mounted directory. Use the standard single-filesystem TDB2 layout, including its active data directory and index files. The publisher refuses a linked active data directory or a generation on another device.
+The installed publisher runs next to the private Fuseki service. It needs loopback SPARQL access and a local view of the **actual dataset directory**. Mount that directory read-only into the publisher if it runs in another mount namespace. The operator must match the endpoint to the mounted directory. Use the standard single-filesystem TDB2 layout, including its active data directory and index files. The publisher refuses a linked active data directory or a generation on another device.
 
 Create a private settings file for the target database, repository and scope. Choose the reserve from the measured batch, journal and concurrent-write overhead on that installation. This example reserves 1 GiB.
 
@@ -146,4 +146,4 @@ pnpm exec tsx scripts/agent-read-study/publish.ts publisher.json "$BUNDLE_DIR" "
 
 Save the returned `revision` with the deployment record. Supply that exact revision as the last argument when publishing its successor. The publisher verifies the bundle and repository, checks available bytes before new staging writes, and checks again before advancing the head. On a floor refusal, the previous publication remains readable. Free capacity on the dataset volume and repeat with the same bundle, digest and expected head. A partial stage resumes from its committed checkpoints.
 
-The reserve is independent of the eligible-history target. It has no maximum graph size. Disk availability is sampled between transactions. Peak space for a transaction, unrelated writers and filesystem failures still require operating headroom and independent backups. This command assumes trusted private operators on one host; public access and packaged deployment have their own qualification.
+The reserve is independent of the eligible-history target. It has no maximum graph size. Disk availability is sampled between transactions. Peak space for a transaction, unrelated writers and filesystem failures still require operating headroom and independent backups. This command assumes trusted private operators on one host; see the [installed-service guide](../../docs/guides/HOSTED-FUSEKI.md) for authenticated deployment.

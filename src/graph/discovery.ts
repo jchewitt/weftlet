@@ -36,6 +36,22 @@ export function renderGraphFact(result: Omit<GraphFactDetail, 'markdown'>): stri
       `Authority: ${fact.authority ?? 'unspecified'}; source: ${fact.sourceAuthority ?? 'unspecified'}; review: ${fact.extractionReview ?? 'unspecified'}.`] : []),
     ...(result.evidenceState ? [`Saved evidence state: ${JSON.stringify(result.evidenceState)}`] : [])].join('\n');
 }
+export function catalogPage(request: ReturnType<typeof parseGraphCatalogRequest>, entries: readonly CatalogEntry[],
+  snapshot: GraphCatalog['snapshot'], overview: GraphCatalog['overview'], bind: (version: string, query: unknown) => string): GraphCatalog {
+  const matching = request.search ? entries.filter(entry => entry.search.some(value => value.includes(request.search))) : entries;
+  const { continuation, ...query } = request;
+  const binding = bind(GRAPH_CATALOG_VERSION, query);
+  const offset = offsetFor(continuation, binding, matching.length, request.maxNodes);
+  const nodes = matching.slice(offset, offset + request.maxNodes).map(entry => entry.summary);
+  const end = offset + nodes.length;
+  const next = end < matching.length ? Buffer.from(JSON.stringify({ version: GRAPH_CATALOG_VERSION, binding, offset: end })).toString('base64url') : undefined;
+  const result: Omit<GraphCatalog, 'markdown'> = { snapshot,
+    nodes: structuredClone(nodes), overview: structuredClone(overview),
+    selection: { version: GRAPH_CATALOG_VERSION, view: request.view, search: request.search, maxNodes: request.maxNodes,
+      matchingNodes: matching.length, offset, returnedNodes: nodes.length, remainingNodes: matching.length - end,
+      truncated: Boolean(next), ...(next ? { continuation: next } : {}) } };
+  return { ...result, markdown: renderGraphCatalog(result) };
+}
 export class SnapshotGraphDiscoveryService implements GraphDiscoveryService {
   private readonly indexes: SnapshotIndexReader;
   private readonly catalogs = new WeakMap<SnapshotEvidenceIndex, { overview: GraphCatalog['overview']; views: Map<GraphCatalogView, readonly CatalogEntry[]> }>();
@@ -47,19 +63,8 @@ export class SnapshotGraphDiscoveryService implements GraphDiscoveryService {
     if (!catalog) { catalog = { overview: catalogOverview(index), views: new Map() }; this.catalogs.set(index, catalog); }
     let entries = catalog.views.get(request.view);
     if (!entries) { entries = catalogEntries(index, request.view); catalog.views.set(request.view, entries); }
-    const matching = request.search ? entries.filter(entry => entry.search.some(value => value.includes(request.search))) : entries;
-    const { continuation, ...query } = request;
-    const binding = index.binding(GRAPH_CATALOG_VERSION, query);
-    const offset = offsetFor(continuation, binding, matching.length, request.maxNodes);
-    const nodes = matching.slice(offset, offset + request.maxNodes).map(entry => entry.summary);
-    const end = offset + nodes.length;
-    const next = end < matching.length ? Buffer.from(JSON.stringify({ version: GRAPH_CATALOG_VERSION, binding, offset: end })).toString('base64url') : undefined;
-    const result: Omit<GraphCatalog, 'markdown'> = { snapshot: snapshotContext(index.snapshot.manifest),
-      nodes: structuredClone(nodes), overview: structuredClone(catalog.overview),
-      selection: { version: GRAPH_CATALOG_VERSION, view: request.view, search: request.search, maxNodes: request.maxNodes,
-        matchingNodes: matching.length, offset, returnedNodes: nodes.length, remainingNodes: matching.length - end,
-        truncated: Boolean(next), ...(next ? { continuation: next } : {}) } };
-    return { ...result, markdown: renderGraphCatalog(result) };
+    return catalogPage(request, entries, snapshotContext(index.snapshot.manifest), catalog.overview,
+      (version, query) => index.binding(version, query));
   }
   async fact(input: GraphFactRequest): Promise<GraphFactDetail> {
     const request = parseGraphFactRequest(input), index = await this.indexes.read(request.snapshotId);

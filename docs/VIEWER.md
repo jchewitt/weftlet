@@ -157,3 +157,7 @@ const page = await graph.catalog({ view: 'intent', maxNodes: 10 });
 ```
 
 The host needs the exported bundle and installed package. The viewer reports the saved commit, coverage and authority with checkout freshness unavailable. Plan memory for one full snapshot and its query index. The default bundle limit is 2 GiB of input bytes, configurable up to 16 GiB with `--max-bytes`. Measure startup and resident memory with your own snapshot. The service accepts four concurrent bounded queries. A development agent can query the same service using the [hosted MCP instructions](guides/AGENTS.md#use-a-self-hosted-snapshot). PostgreSQL and consumer-scale deployment qualification follow in the [self-hosting plan](SELF-HOSTED-GRAPH-PLAN.md).
+
+## Browse a hosted Fuseki generation
+
+Start an installed reader on a published scope. The viewer and MCP share the pinned database generation, catalog, proof inspector and bounded traversal. [Serve a saved graph from Fuseki](guides/HOSTED-FUSEKI.md)

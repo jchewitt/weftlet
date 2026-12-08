@@ -143,13 +143,19 @@ export class FusekiImpactReader {
     }
     return { facts, calls };
   }
-  async scan(request: ImpactScanRequest) {
-    if (request.snapshotId !== this.saved.manifest.snapshotId) throw Error('Impact scan must use the pinned snapshot');
+  private indexRows() {
     this.pending ??= this.load().catch((error) => {
       this.pending = undefined;
       throw error;
     });
-    const { facts, calls } = await this.pending;
+    return this.pending;
+  }
+  async catalogFacts(): Promise<readonly GraphFact[]> {
+    return (await this.indexRows()).facts;
+  }
+  async scan(request: ImpactScanRequest) {
+    if (request.snapshotId !== this.saved.manifest.snapshotId) throw Error('Impact scan must use the pinned snapshot');
+    const { facts, calls } = await this.indexRows();
     return scanProjectedImpact({ ...this.saved, facts }, request, this.summary, (f) => calls.get(f.id), this.proofs);
   }
 }

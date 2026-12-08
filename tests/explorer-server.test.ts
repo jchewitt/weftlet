@@ -96,6 +96,7 @@ it('requires the credential for every public-origin route and checks the exact h
   const fixture = await createExplorerFixtureProject(0);
   const id = fixture.snapshot.manifest.snapshotId;
   const service = await createExplorerService(fixture.configPath, id);
+  await expect(startExplorerServer(service, { port: 0, listenHost: '0.0.0.0' })).rejects.toThrow('authenticated HTTPS proxy origin');
   const server = await startExplorerServer(service, { port: 0, hostedAccess: createHostedAccess(origin, token) });
   // Simulate a reverse proxy preserving the public Host on its loopback connection.
   const proxy = (path: string, headers: Record<string, string> = {}, body?: string) =>

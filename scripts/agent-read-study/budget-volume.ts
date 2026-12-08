@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
+import { persistedJsonDigest } from '@weftlet/core';
 import { explorerFixture } from '../../examples/explorer/fixture.js';
 import { SnapshotIndexReader } from '../../src/graph/snapshot-index.js';
 import { SnapshotGraphDiscoveryService } from '../../src/graph/discovery.js';
@@ -10,7 +11,8 @@ import { FusekiHistoryBudget } from '../../src/storage/fuseki/history-budget.js'
 import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
 import { FusekiRetention } from '../../src/storage/fuseki/retention.js';
 import { checkRestoredClients } from './restored-clients.js';
-import { Dataset, GenerationReader } from './reader.js';
+import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
+import { GenerationReader } from '../../src/application/fuseki/reader.js';
 
 const [endpoint, phase, stateFile] = process.argv.slice(2);
 if (!endpoint || !/^http:\/\/127\.0\.0\.1:\d+\/study$/.test(endpoint) || !stateFile) throw Error('Expected disposable study dataset');
@@ -24,16 +26,17 @@ const target = (maxBytes: number) => ({ mode: 'target', maxBytes } as const);
 
 async function stage(id: string, previous: string | null) {
   const saved = explorerFixture(1000);
-  const snapshot = { ...saved, manifest: { ...saved.manifest, repositoryId: repository, snapshotId: id },
-    facts: saved.facts.map((fact, i) => ({ ...fact, snapshotId: id, provenance: i % 4 ? fact.provenance :
-      { ...fact.provenance, digest: 'public-東京-' + id + '-' + i } })) };
+  const facts = saved.facts.map((fact, i) => ({ ...fact, snapshotId: id, provenance: i % 4 ? fact.provenance :
+    { ...fact.provenance, digest: 'public-東京-' + id + '-' + i } }));
+  const contentDigest = persistedJsonDigest(facts);
+  const snapshot = { ...saved, facts, manifest: { ...saved.manifest, repositoryId: repository, snapshotId: id, contentDigest } };
   const store = { read: async () => snapshot, readRevision: async () => id };
   const indexes = new SnapshotIndexReader(store);
   const index = await indexes.read(id);
   const catalog = await new SnapshotGraphDiscoveryService(store, indexes).catalog({ snapshotId: id });
   await importFusekiGeneration(db, index, catalog);
   const revision = await publication.publish(id, index.digest, previous);
-  return { revision, digest: index.digest, proof: index.snapshot.facts[0]! };
+  return { revision, digest: index.digest, contentDigest, proof: index.snapshot.facts[0]! };
 }
 
 if (phase === 'stage') {
@@ -124,7 +127,7 @@ if (phase === 'stage') {
     const reader = await GenerationReader.open(db, repository, 'ci');
     try {
       assert.deepEqual((await reader.service().discovery.fact({ snapshotId: 'E', factId: saved.proof.id })).fact, saved.proof);
-      if (phase === 'verify-restored') await checkRestoredClients(reader.service(), saved.proof);
+      if (phase === 'verify-restored') await checkRestoredClients(endpoint, repository, 'ci', stateFile + '.host.json', saved.contentDigest, saved.proof);
     } finally { await reader.close(); }
     console.log('Database reopened with the same current proof, historical protections and logical byte total.');
   } else throw Error('Unknown volume study phase');
