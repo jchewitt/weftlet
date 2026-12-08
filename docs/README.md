@@ -13,6 +13,7 @@ Start with the path that matches your task:
 | Install managed GitHub workflows | [CI setup](guides/CI-SETUP.md) |
 | Generate evidence in CI and deliver it to developers | [CI and evidence delivery](guides/CI.md) |
 | Transfer a verified saved snapshot to a local project | [Snapshot delivery](guides/SNAPSHOT-DELIVERY.md) |
+| Publish a verified snapshot to private Fuseki (candidate) | [Hosted publication guide](guides/HOSTED-PUBLICATION.md) |
 | Configure history targets/indefinite retention (0.11.0+) | [History policy](guides/CACHE-HISTORY.md) |
 | Schedule reviewed history cleanup across new generations | [Recurring history maintenance](guides/CACHE-MAINTENANCE.md) |
 | Remove reviewed history (0.11.0+) | [Coordinated removal](guides/CACHE-REMOVAL.md) |

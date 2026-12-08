@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm, statfs, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { persistedJsonDigest, sha256 } from '@weftlet/core';
 import { explorerFixture } from '../../examples/explorer/fixture.js';
 import { stageFusekiBundle } from '../../src/application/delivery/fuseki.js';
-import { FusekiPublications } from '../../src/storage/fuseki/publication.js';
+import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
 import { fusekiVolumeGuard } from '../../src/storage/fuseki/volume.js';
 import { Dataset, GenerationReader } from './reader.js';
 
@@ -32,9 +32,15 @@ async function bundle(id: string) {
   await writeFile(join(directory, 'manifest.json'), manifest);
   return { directory, hash: sha256(manifest), proof: facts[0]! };
 }
+function installed(...args: string[]) {
+  const cli = process.env.WEFTLET_QUALIFIED_CLI;
+  if (!cli) throw Error('Pack and install the candidate before starting the volume drill');
+  return JSON.parse(execFileSync(process.execPath, [cli, 'hosted', ...args],
+    { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+}
 function publish(settings: string, input: Awaited<ReturnType<typeof bundle>>, previous: string) {
-  return JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', resolve('scripts/agent-read-study/publish.ts'),
-    settings, input.directory, input.hash, previous], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+  return installed('publish', '--settings', settings, '--bundle', input.directory,
+    '--expect-digest', input.hash, '--expect-head', previous);
 }
 
 if (phase === 'verify-restored') {
@@ -63,6 +69,19 @@ if (phase === 'verify-restored') {
 
   const a = await bundle('A'), b = await bundle('B');
   const first = publish(settings, a, 'new');
+  assert.deepEqual(installed('status', '--settings', settings), {
+    repository, scope, snapshotId: 'A', revision: first.revision, evidenceDigest: first.evidenceDigest
+  });
+  // A legacy published generation can lack an explicit snapshot registration.
+  const registration = `GRAPH <urn:weftlet:publication:v1> { ${generation(repository, 'A')} <urn:weftlet:publication:snapshot> "A" }`;
+  await db.update(`DELETE DATA { ${registration} }`);
+  try {
+    assert.deepEqual(installed('status', '--settings', settings), {
+      repository, scope, snapshotId: null, revision: first.revision, evidenceDigest: first.evidenceDigest
+    });
+  } finally { await db.update(`INSERT DATA { ${registration} }`); }
+  assert.throws(() => installed('publish', '--settings', settings, '--bundle', b.directory,
+    '--expect-digest', b.hash, '--expect-head', first.revision, '--max-bytes', '1'), /oversized/);
   const pressureFile = join(dirname(volume), 'test-pressure');
   async function occupy() {
     // The runner owns this directory on the checked test mount. Leave room for reader leases and journal cleanup.
@@ -103,6 +122,7 @@ if (phase === 'verify-restored') {
     await rm(pressureFile);
     const second = publish(settings, b, first.revision);
     assert.ok(second.alreadySealed);
+    assert.equal(installed('status', '--settings', settings).revision, second.revision);
     assert.equal((await publication.resolve()).revision, second.revision);
     assert.equal((await publication.resolve('A')).evidenceDigest, first.evidenceDigest);
     await writeFile(join(work, 'pressure-recovery.json'), JSON.stringify({ first, second, proof: b.proof }));

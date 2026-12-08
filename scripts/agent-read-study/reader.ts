@@ -1,3 +1,5 @@
+import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
+export { Dataset };
 import type {
   GraphFact,
   GraphSnapshot,
@@ -25,7 +27,6 @@ import type { ExplorerReadService } from '../../src/visualization/explorer-serve
 
 const ns = 'urn:weftlet:study:';
 const cg = 'https://context-graph.dev/record#';
-const prefix = `PREFIX w: <${ns}> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> `;
 const iri = (type: string, id: string) =>
   `<${ns}${type}:${encodeURIComponent(id).replace(
     /[!'()*]/g,
@@ -38,7 +39,6 @@ const decode = (type: string, uri: string) => {
 };
 const groups = <T>(items: T[], n: number) =>
   Array.from({ length: Math.ceil(items.length / n) }, (_, i) => items.slice(i * n, (i + 1) * n));
-type Row = Record<string, string>;
 export type Summary = {
   digest: string;
   code: SnapshotEvidenceIndex['code'];
@@ -46,36 +46,6 @@ export type Summary = {
   catalog: GraphCatalog;
   impactIndex: ImpactIndexManifest;
 };
-export class Dataset {
-  readBytes = 0;
-  constructor(readonly endpoint: string) {}
-  async rows(query: string): Promise<Row[]> {
-    const response = await fetch(this.endpoint + '/query', {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(30_000),
-      headers: { 'Content-Type': 'application/sparql-query', Accept: 'application/sparql-results+json' },
-      body: prefix + query
-    });
-    if (!response.ok) throw Error('Query failed: ' + (await response.text()));
-    const bytes = await response.arrayBuffer();
-    this.readBytes += bytes.byteLength;
-    const result = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
-      results: { bindings: Record<string, { value: string }>[] };
-    };
-    return result.results.bindings.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v.value])));
-  }
-  async update(query: string) {
-    const response = await fetch(this.endpoint + '/update', {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(30_000),
-      headers: { 'Content-Type': 'application/sparql-update' },
-      body: prefix + query
-    });
-    if (!response.ok) throw Error('Update failed: ' + (await response.text()));
-  }
-}
 export class GenerationReader {
   readonly records = { impact: 0, paths: 0, neighbors: 0, fact: 0, rankBlocks: 0, rankBase64Bytes: 0 };
   private readonly ranker: FusekiImpactReader;

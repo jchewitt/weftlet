@@ -192,7 +192,7 @@
       "destinationPath": "scripts/check-publication.mjs",
       "sourceSha256": "88692c21d34cef2d2e5b20c92ab3ec26cbe6336889dbb7b534c681ded7f466b2",
       "modified": true,
-      "destinationSha256": "213826022592641ab8b58736c7c749fc13b4df10d40ac759dd2a287448227565"
+      "destinationSha256": "027eb615051137fe1790cb801a817c7e8ea8b063bfd8ab4d279ee678a8d0ba11"
     },
     {
       "sourcePath": "tools/context-graph/scripts/generate-third-party-notices.mjs",
@@ -241,7 +241,7 @@
       "destinationPath": "src/interfaces/cli.ts",
       "sourceSha256": "c68f5f35a5325cc03811b0d4ffb6d58c31a9b4e6115fcb2c5e4fda9560a34714",
       "modified": true,
-      "destinationSha256": "81aa112095bab8daeceeeb3f3c3d41c593493b4421b2c35737564e93a94e6eff"
+      "destinationSha256": "6d4db5142b7fcc9faf2e11d3c0d7f238eaedc85c04442d0266e4d20551fb7724"
     },
     {
       "sourcePath": "tools/context-graph/src/config.test.ts",
@@ -581,6 +581,7 @@
     ".changeset/README.md",
     ".changeset/checkout-independent-graph-service.md",
     ".changeset/config.json",
+    ".changeset/fuseki-bundle-publisher.md",
     ".changeset/hosted-read-mcp.md",
     ".changeset/release-plan.json",
     ".changeset/versioned-graph-reads.md",
@@ -731,6 +732,7 @@
     "docs/guides/CI.md",
     "docs/guides/COMPACT-SNAPSHOTS.md",
     "docs/guides/EVIDENCE-DECISIONS.md",
+    "docs/guides/HOSTED-PUBLICATION.md",
     "docs/guides/MCP-SETUP.md",
     "docs/guides/PROJECT-GUIDE.md",
     "docs/guides/PROJECT-SETUP.md",
@@ -1307,6 +1309,7 @@
     "src/interfaces/graph-paths.test.ts",
     "src/interfaces/graph-paths.ts",
     "src/interfaces/graph-query-args.ts",
+    "src/interfaces/hosted-publication.ts",
     "src/interfaces/hosted-read-mcp.ts",
     "src/interfaces/hydration-failure.test.ts",
     "src/interfaces/hydration-plan.test.ts",
@@ -1344,6 +1347,7 @@
     "src/storage/coordination/managed-root.ts",
     "src/storage/coordination/markers.ts",
     "src/storage/coordination/snapshot-access.ts",
+    "src/storage/fuseki/connection.ts",
     "src/storage/fuseki/history-budget.ts",
     "src/storage/fuseki/history-membership.ts",
     "src/storage/fuseki/impact-block.ts",
