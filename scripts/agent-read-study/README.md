@@ -97,3 +97,27 @@ The reported query bytes count decoded SPARQL HTTP response bodies received by t
 November 30, 2026, Linux, Fuseki 5.6.0. Both independent commits had 15,537 facts. All four citations were present in a 12-fact impact page at depth three. Path search retrieved the same four proof bodies in three work pages. A whole-snapshot restore was unnecessary during these reads, but ranking still fetched all 5,185 reachable bodies to return 12. The first impact call took 18.9 seconds on a shared development host. This is the pre-index baseline. [Validation record](../../docs/VALIDATION.md)
 
 With the batched index reader the same first page took 886 ms and fetched twelve full proof bodies. The larger corpus reached 10,404 of 31,194 facts and fetched twelve full proofs in 1,689 ms. Both runs passed the cold and warm concurrency, filesystem-oracle and browser checks. [Transfer measurements](../../docs/VALIDATION.md#november-30-2026--fuseki-impact-reader-implementation)
+
+## Back up and recover a private hosted dataset
+
+Run these source-checkout commands on the TDB2 host with Python 3.9+, Java 21 and the pinned Fuseki 5.6.0 server jar. Stop import, publication and maintenance jobs, drain the API readers and stop Fuseki. The dump takes Jena's exclusive database lock. Choose administrator-controlled paths, with the backup on independent private storage. The backup contains evidence across every repository in this dataset.
+
+```sh
+export FUSEKI_JAR=/opt/jena/jena-fuseki-server-5.6.0.jar
+python3 scripts/agent-read-study/recovery.py backup /srv/fuseki/tdb /mnt/private-backups/weftlet-dec08
+```
+
+Keep the printed SHA-256 of the uncompressed N-Quads in a trusted recovery record along with the service version, expected scope heads and evidence digests. Restart the original service once the backup completes. The gzip archive contains the default graph, generation graphs, proofs, indexes, publication catalog and retirement records. Back up deployment configuration and access controls separately using your existing private configuration and secret stores.
+
+For a recovery drill, provision a fresh volume and choose a new directory underneath its mount point. Use the independently recorded digest. Account for the restored TDB2 indexes and its transaction journal when sizing the destination.
+
+```sh
+python3 scripts/agent-read-study/recovery.py restore \
+  /mnt/private-backups/weftlet-dec08/dataset.nq.gz /mnt/fresh-volume/recovery "$EXPECTED_NQUADS_SHA256"
+```
+
+Restore verifies the archive before allocating a database, then hashes the stream again during loading. Jena rebuilds its physical indexes. Service configuration, credentials and namespace-prefix preferences require separate backups. Only a complete load matching the pinned digest produces `recovery/tdb`. A failed backup can leave `dataset.partial`, and a failed restore can leave a full-size `incomplete` directory. Inspect that operation's output before removing it. Retry into a new directory. Compression provides no encryption. Protect the archive in transit and at rest.
+
+Start an isolated private Fuseki instance on the recovered `tdb` and point a fresh read service at it. Verify the recorded current and rollback identities, owner pins, retirement receipts and an exact cited assertion through the viewer and MCP. Cut over only after those checks pass and writers to the old endpoint are fenced. Keep the previous volume available for rollback. Writes made after the backup require a separate replay or a newer backup before cutover.
+
+The Linux `--budget-volume` study above exercises these commands on a public dataset and opens the restored UI using `WEFTLET_BROWSER_EXECUTABLE` (sandboxed Chrome or Chromium). [Validation record](../../docs/VALIDATION.md#december-8-2026--hosted-dataset-backup-and-recovery)

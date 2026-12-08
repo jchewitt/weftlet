@@ -947,6 +947,8 @@
     "scripts/agent-read-study/interrupt-import.ts",
     "scripts/agent-read-study/qualify.ts",
     "scripts/agent-read-study/reader.ts",
+    "scripts/agent-read-study/recovery.py",
+    "scripts/agent-read-study/restored-clients.ts",
     "scripts/agent-read-study/retention-controls.ts",
     "scripts/agent-read-study/run.sh",
     "scripts/agent-read-study/serve.ts",

@@ -9,6 +9,7 @@ import { importFusekiGeneration } from '../../src/storage/fuseki/import.js';
 import { FusekiHistoryBudget } from '../../src/storage/fuseki/history-budget.js';
 import { FusekiPublications, generation } from '../../src/storage/fuseki/publication.js';
 import { FusekiRetention } from '../../src/storage/fuseki/retention.js';
+import { checkRestoredClients } from './restored-clients.js';
 import { Dataset, GenerationReader } from './reader.js';
 
 const [endpoint, phase, stateFile] = process.argv.slice(2);
@@ -108,12 +109,14 @@ if (phase === 'stage') {
       selected: preview.selected.map(e => ({ snapshot: e.plan.snapshot, releaseBytes: e.releaseBytes })),
       protected: after.preview.generations.map(e => ({ snapshot: e.snapshot, reasons: e.blockers })) }));
     await writeFile(stateFile, JSON.stringify({ ...saved, remainingBytes: after.preview.totalBytes }));
-  } else if (phase === 'verify') {
+  } else if (phase === 'verify' || phase === 'verify-restored') {
     const after = await budget.preview(unlimited);
     assert.equal(after.totalBytes, saved.remainingBytes);
     assert.deepEqual(Object.fromEntries(after.generations.map(e => [e.snapshot, e.blockers])), {
       B: ['pin'], D: ['rollback'], E: ['current']
     });
+    assert.equal((await publication.resolve()).revision, saved.revision);
+    assert.equal((await new FusekiPublications(db, repository, 'review').resolve()).evidenceDigest, saved.digest);
     assert.equal((await publication.resolve()).graph, generation(repository, 'E'));
     await assert.rejects(publication.resolve('A'), /retired/);
     await assert.rejects(publication.resolve('C'), /retired/);
@@ -121,7 +124,8 @@ if (phase === 'stage') {
     const reader = await GenerationReader.open(db, repository, 'ci');
     try {
       assert.deepEqual((await reader.service().discovery.fact({ snapshotId: 'E', factId: saved.proof.id })).fact, saved.proof);
+      if (phase === 'verify-restored') await checkRestoredClients(reader.service(), saved.proof);
     } finally { await reader.close(); }
-    console.log('Compacted database reopened with the same current proof, historical protections and logical byte total.');
+    console.log('Database reopened with the same current proof, historical protections and logical byte total.');
   } else throw Error('Unknown volume study phase');
 }
