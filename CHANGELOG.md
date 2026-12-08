@@ -1,5 +1,19 @@
 # @weftlet/toolkit
 
+## 0.17.0
+
+### Minor Changes
+
+- 6694380: Serve a verified CI snapshot bundle from a standalone Node installation with `weftlet viewer serve --bundle`. Browse it over SSH or configure a dedicated HTTPS reverse proxy and read credential for the viewer and JavaScript clients.
+- 4d89345: Publish a verified snapshot export to a private, colocated Fuseki/TDB2 dataset with `weftlet hosted publish`. Bind the update to a repository, scope and expected head revision, reserve disk headroom and resume checkpointed batches after interruption. Use `weftlet hosted status` to inspect the current publication.
+- 32583ac: Serve a private Fuseki generation with `weftlet hosted serve`. The viewer and MCP share one pinned generation for catalog search, bounded traversal, impact and cited facts. Deploy with Node or the optional Docker Compose example.
+- f09e05e: Connect an agent to a self-hosted saved snapshot with `weftlet-mcp --graph-url`. Query impact, catalog, facts, neighborhoods and paths over the shared read service using the same snapshot as the browser.
+- e856d12: Query a pinned saved snapshot from JavaScript or TypeScript with the lightweight `@weftlet/toolkit/client` entry point. The local explorer uses the same versioned HTTP endpoint for catalog, fact, neighborhood and bounded path reads.
+
+### Patch Changes
+
+- @weftlet/core@0.17.0
+
 ## 0.16.0
 
 ### Minor Changes
