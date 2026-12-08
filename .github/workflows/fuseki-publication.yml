@@ -5,6 +5,7 @@ on:
     paths: &paths
       - '.github/workflows/fuseki-publication.yml'
       - 'src/storage/fuseki/**'
+      - 'src/storage/retention/history-policy.ts'
       - 'scripts/agent-read-study/**'
       - 'src/application/delivery/**'
   push:
@@ -35,3 +36,4 @@ jobs:
           curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/org/apache/jena/jena-fuseki-server/5.6.0/jena-fuseki-server-5.6.0.jar --output "$FUSEKI_JAR"
           echo "d28c1eaf703122ee628895a460c20fa4aa60a892f435d403ea8c036f241da1f8  $FUSEKI_JAR" | sha256sum --check
           bash scripts/agent-read-study/run.sh
+          bash scripts/agent-read-study/run.sh --budget-volume

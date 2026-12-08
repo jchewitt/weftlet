@@ -1,3 +1,4 @@
+import { historyGuard } from './history-membership.js';
 import { randomUUID } from 'node:crypto';
 import { sha256 } from '../../infrastructure/util.js';
 import { generation, type PublicationConnection } from './publication.js';
@@ -91,7 +92,7 @@ export class FusekiRetention {
       ${generation(repository, snapshot)} ${term('pin')} "${sha256(owner)}" } }`);
   }
 
-  async apply(plan: RetirementPlan) {
+  async apply(plan: RetirementPlan, expectedHistory?: readonly string[]) {
     if (!Number.isSafeInteger(plan.checkpoints) || plan.checkpoints < 0 || plan.blockers.length || !['sealed', 'unfinished'].includes(plan.state) ||
         !/^urn:weftlet:retention:[a-f0-9-]{36}$/.test(plan.incarnation) || !/^[a-f0-9]{64}$/.test(plan.input))
       throw Error('Expected an eligible retention plan');
@@ -112,7 +113,8 @@ export class FusekiRetention {
         FILTER NOT EXISTS { ${graph} ${journal('input')} ?x FILTER(?x != "${plan.input}") } }
       { SELECT (COUNT(?part) AS ?n) WHERE { GRAPH ${publication} { ${graph} ${journal('part')} ?part } } }
       FILTER(?n = ${plan.checkpoints})
-      ${stateCondition(graph, plan.state, plan.input)} ${protections} };
+      ${stateCondition(graph, plan.state, plan.input)} ${protections}
+      ${expectedHistory ? historyGuard(expectedHistory) : ''} };
     DELETE { ?body ?p ?o } WHERE { ${claim} GRAPH ${graph} { ?slot ${payload} ?body }
       FILTER(REGEX(STR(?body), "^urn:weftlet:study:body:[0-9a-f]{64}$"))
       FILTER NOT EXISTS { GRAPH ?other { ?ref ${payload} ?body } FILTER(?other != ${graph}) }

@@ -7,6 +7,7 @@ const head = term('head');
 const member = term('member');
 const rollback = term('rollback');
 const verified = term('verifiedDigest');
+const firstPublished = term('firstPublished');
 const target = term('generation');
 const owner = term('scope');
 const digestPredicate = term('evidenceDigest');
@@ -54,10 +55,14 @@ export class FusekiPublications {
     // receipt distinguishes a committed update (including a lost response) from a conflict.
     await this.db.update(`DELETE { GRAPH ${catalog} { ${old ? this.scope + ' ' + head + ' ' + old + ' .' : ''} ${this.scope} ${rollback} ?older } }
       INSERT { GRAPH ${catalog} { ${this.scope} ${head} ${id} ; ${member} ${graph} ; ${rollback} ?rollbackGeneration .
-        ${id} ${owner} ${this.scope} ; ${target} ${graph} ; ${digestPredicate} ${fingerprint} } }
+        ${id} ${owner} ${this.scope} ; ${target} ${graph} ; ${digestPredicate} ${fingerprint} .
+        ${graph} ${firstPublished} ?timestamp ; ${term('repository')} ${JSON.stringify(this.repository)} ;
+          ${term('snapshot')} ${JSON.stringify(snapshot)} } }
       WHERE { GRAPH ${catalog} { ${graph} ${verified} ${fingerprint} .
         FILTER NOT EXISTS { ${graph} ${verified} ?otherDigest FILTER (?otherDigest != ${fingerprint}) }
         FILTER NOT EXISTS { ${id} ${owner} ?existing }
+        OPTIONAL { ${graph} ${firstPublished} ?recorded }
+        BIND(COALESCE(?recorded, NOW()) AS ?timestamp)
         OPTIONAL { ${this.scope} ${rollback} ?older }
         ${current}
         ${old ? `BIND(IF(?previousGeneration = ${graph}, ?older, ?previousGeneration) AS ?rollbackGeneration)` : ''} }

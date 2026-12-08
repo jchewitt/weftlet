@@ -4169,3 +4169,15 @@ A separate public fixture lost a batch acknowledgement and then had a checkpoint
 On a disposable Fuseki 5.6.0/TDB2 dataset, three public generations were published across two scopes. The maintenance preview identified the current head, rollback, reader and owner-pin protections. A pin added after preview blocked the previously eligible operation. After release, retirement removed the selected named graph and its unique proof while preserving shared proof bodies. Reapplying the plan acknowledged its original receipt. The current generation remained available, and the historical lookup reported retirement only within a scope that had published it.
 
 The public qualification also exercises unfinished imports, delayed write and seal requests, a real killed writer, and the graph API after reader lease expiry. Its existing two-commit test uses 15,537 facts per generation and compares MCP and Chromium results with filesystem evidence. Hosted disk targets, TDB2 compaction savings, consumer-scale deletion latency, and deployment credentials remain separate qualifications. [Repeat the hosted retention tests](../scripts/agent-read-study/README.md#hosted-retention-qualification)
+
+### December 8, 2026 — Hosted history budget and physical compaction
+
+Five public synthetic generations of 1,006 assertions each were published into a fresh Linux Fuseki 5.6.0/TDB2 dataset. One in four assertions had generation-specific provenance, including multibyte text. Two scopes published the same current generation. An independent Node UTF-8 byte count over the fixture triples agreed with the metered 4,392,193 logical bytes. The policy retired A first. Repeating at the same target retained everything else. A subsequent zero-byte target retired C and reported 2,981,281 protected logical bytes. B remained pinned, D was the rollback, and E was current. An earlier five-generation plan could not authorize an excess retirement after the first deletion.
+
+| Stopped TDB2 volume | Allocated bytes | Apparent bytes |
+| --- | ---: | ---: |
+| Five published generations | 36,827,136 | 202,778,850 |
+| Three retained, before compaction | 43,905,024 | 202,779,287 |
+| Three retained, after offline compaction | 5,541,888 | 202,410,222 |
+
+The disk measurements cover only the disposable TDB2 directory. Logical release was 1,410,912 bytes. Immediate retirement grew the measured allocation by 7,077,888 bytes. Offline compaction with old-database removal reduced it by 38,363,136 bytes from that point. A restart verified the saved current fact and citation, scoped retirement responses, protection reasons and unchanged logical total. Physical allocation varies with filesystem and transaction history. Peak working space, backup recovery and consumer-scale latency remain open. [Policy and reproduction](../scripts/agent-read-study/README.md#preview-and-run-a-hosted-history-policy)
