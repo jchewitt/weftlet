@@ -4,6 +4,8 @@
 
 The installed CLI served a restored, private Fuseki 5.6.0/TDB2 dataset with all 15,206 public fixture quads. The producer's manifest content digest pinned a fresh stdio MCP client. That client and sandboxed Chromium each returned the full original assertion, including its citation and review status. The service required a project credential on API, metadata and asset routes in authenticated mode and refused another snapshot. No project checkout or model provider was used on the reader host.
 
+Two real TypeScript-indexed commits produced 15,537 facts apiece. For the pinned first generation, every catalog facet, its first continuation when present, and three literal searches matched the filesystem responses. The same run returned the four expected cross-domain proof steps, read twelve full proofs for its first 12-fact impact page and resumed two committed staging batches.
+
 The optional Compose test built images from the candidate archives, published a public bundle, queried its cited proof, recreated both services with the existing named volume and verified the exact same scoped revision and assertion. The local image build used the cloud executor's HTTPS proxy and its public CA trust bundle for npm downloads. TLS ingress, Portainer UI deployment, production sizing and private consumer acceptance require separate checks. [Operator and field guide](guides/HOSTED-FUSEKI.md)
 
 ## Persistent RDF reader qualification
