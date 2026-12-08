@@ -1,5 +1,16 @@
 # Validation evidence
 
+## 0.17.0 self-hosted release verification
+
+Both package tags point to `55d5aea3c54947fcc06c5268b3820de05a562f7a`. Each npm download matched its reviewed workflow archive byte for byte and matched the registry SHA-512. [Version PR](https://github.com/jchewitt/weftlet/pull/141) · [Publication and documentation dispatch](https://github.com/jchewitt/weftlet/actions/runs/48149576605)
+
+| Package | Archive bytes | Verified SHA-512 integrity |
+| --- | ---: | --- |
+| `@weftlet/core@0.17.0` | 23,011 | `sha512-Xc+7cwdtYLD4raXG/bUL0Cp2RJRb1mC1+vjX8T2/cOr3oZvnXeM7jadUeHMGQzAI0GLIilGOblOa7wBaKiEJFg==` |
+| `@weftlet/toolkit@0.17.0` | 1,122,257 | `sha512-J6zCBjrLTK/yhgfa7eVdObCByf5YrsJ3YrB54RjbJ+SxolbC50DEYIxnNhdUFPr99XMzjxGy+s4eCbsdZdNc2w==` |
+
+A fresh installation of this registry-verified pair published a public snapshot to private Fuseki/TDB2 and read its scoped revision. Independent installed reader processes tested authenticated access, inspected the exact saved proof through stdio MCP with the producer manifest content digest, and opened the same citation in sandboxed Chromium. The run used a saved bundle and zero model calls. TradePilot-scale cold and warm query latency, volume use and private deployment are open field checks. [Operator guide and live test](guides/HOSTED-FUSEKI.md#first-live-test-on-an-existing-project)
+
 ## Installed Fuseki reader and deployment qualification
 
 The installed CLI served a restored, private Fuseki 5.6.0/TDB2 dataset with all 15,206 public fixture quads. The producer's manifest content digest pinned a fresh stdio MCP client. That client and sandboxed Chromium each returned the full original assertion, including its citation and review status. The service required a project credential on API, metadata and asset routes in authenticated mode and refused another snapshot. No project checkout or model provider was used on the reader host.
