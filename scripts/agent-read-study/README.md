@@ -51,7 +51,34 @@ The reader process holds a renewable lease while it serves its pinned generation
 
 Retirement deletes the selected generation's memberships, native edges and rank blocks. A shared assertion body survives while any other named generation references it. Any live importer in the database pauses retirement because that importer may be about to reference an existing body. After a successful retirement, the receipt acknowledges repeated requests. Historical queries in a scope that previously published the generation report its retirement. A reclaimed unfinished upload can start again from the same verified input.
 
-These operations require a private dataset whose readers, publishers and importers all use the coordinated protocol. Drain older processes before enabling maintenance. Generations created before retention tracking are ineligible for deletion. An unfinished legacy journal blocks collection until its uploader completes. The resumed importer recognizes the original input key, while newly tracked stages require the lease-aware protocol key. The qualification uses explicit generation selection. Automatic budget selection, deployment credentials, and measuring physical space recovered after TDB2 compaction remain separate work.
+These operations require a private dataset whose readers, publishers and importers all use the coordinated protocol. Drain older processes before enabling maintenance. Generations created before retention tracking are ineligible for deletion. An unfinished legacy journal blocks collection until its uploader completes. The resumed importer recognizes the original input key, while newly tracked stages require the lease-aware protocol key. A deployment can schedule budget-based selection after publication. The budget is independent of the local cache configuration.
+
+### Preview and run a hosted history policy
+
+From a built source checkout, point the maintainer command at the private Fuseki dataset on loopback. The policy applies across repositories and scopes in that dataset. Put the following in `hosted-history.json` for a 10 GiB logical target. Use `{"mode":"indefinite"}` to retain all history.
+
+```json
+{ "mode": "target", "maxBytes": 10737418240 }
+```
+
+```sh
+pnpm exec tsx scripts/agent-read-study/history.ts preview http://127.0.0.1:3030/weftlet hosted-history.json
+pnpm exec tsx scripts/agent-read-study/history.ts maintain http://127.0.0.1:3030/weftlet hosted-history.json
+```
+
+`preview` reads the inventory. `maintain` makes a fresh selection and applies the guarded retirements. Schedule the second command in a maintenance job with private dataset access. Publishing can complete regardless of whether that job runs. A changed published set or a newly protected candidate stops a stale removal. Each completed retirement has a durable receipt. Rerun maintenance to evaluate the remaining history after interruption.
+
+The target counts the UTF-8 text of RDF subjects, predicates and objects in retained published generation graphs and their referenced default-graph proof triples. The byte formula for each triple is the UTF-8 length of `STR(subject)`, `STR(predicate)` and `STR(object)` added together. Graph names, datatype IRIs and language-tag suffixes are excluded. The calculation counts each stored proof body once across all published owners. `namedBytes` is the cost of a generation's own graph. `referencedBodyBytes` includes all its proof bodies and `exclusiveBodyBytes` includes only bodies it alone references among published generations. Staging, catalogs, receipts, internal RDF indexes, journals and filesystem allocation are outside this logical target. A proof can still be retained physically by an unpublished stage.
+
+The oldest first-publication time recorded by Fuseki takes priority, with graph ID as a stable tie-breaker. Earlier unregistered generations count toward the total and stay protected. The preview lists current blockers, the projected bytes released by each selection, the protected minimum and any overage after selection. Targets apply to retention; a single current graph can exceed the configured value and remain usable.
+
+To measure actual space on a private disposable volume, run:
+
+```sh
+FUSEKI_JAR=/path/to/fuseki.jar bash scripts/agent-read-study/run.sh --budget-volume
+```
+
+The study stops Fuseki before each disk measurement, runs offline TDB2 compaction inside its temporary directory, then restarts and verifies the current proof and retained history. Ordinary budget maintenance leaves database compaction to the operator. [Measured results](../../docs/VALIDATION.md#december-8-2026--hosted-history-budget-and-physical-compaction)
 
 ## How the reader works
 

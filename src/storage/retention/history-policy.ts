@@ -7,6 +7,10 @@ function choice(value: unknown, extra: string[] = []): asserts value is Record<s
   if (Object.keys(value).some(key => !allowed.includes(key))) throw Error('Unknown history retention field');
   if (value.mode === 'target' && (!Number.isSafeInteger(value.maxBytes) || Number(value.maxBytes) < 0)) throw Error('History maxBytes must be a nonnegative safe integer');
 }
+export function parseHistoryChoice(input: unknown): HistoryChoice {
+  choice(input);
+  return input;
+}
 export function parseHistoryPolicy(input: unknown, repositories: ReadonlySet<string>): HistoryPolicy {
   choice(input, record(input) && input.mode === 'target' ? ['repositories'] : []);
   if (input.mode === 'indefinite') return input as HistoryPolicy;
