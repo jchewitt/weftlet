@@ -98,6 +98,21 @@ if [[ "${1:-}" == --budget-volume && $# == 1 ]]; then
   install_host
   start_server
   phase verify-restored
+elif [[ "${1:-}" == --single-volume && $# == 1 ]]; then
+  measure_one() {
+    echo "$1 allocatedBytes=$(du -s -B1 "$volume" | cut -f1) apparentBytes=$(du -s --apparent-size -B1 "$volume" | cut -f1)"
+    # GNU find reports 512-byte allocated blocks; show the largest files across the whole TDB2 root.
+    find "$volume" -type f -printf '%b %P\n' | sort -rn | sed -n '1,12p'
+  }
+  measure_one empty
+  pnpm exec tsx scripts/agent-read-study/one-generation.ts "$endpoint" "$dir" publish
+  stop_server
+  du -sb "$dir/bundle"
+  measure_one published
+  java -Xmx3g -cp "$jar" tdb2.tdbcompact --loc="$volume" --deleteOld
+  measure_one compacted
+  start_server
+  pnpm exec tsx scripts/agent-read-study/one-generation.ts "$endpoint" "$dir" verify
 elif [[ "${1:-}" == --low-volume && $# == 1 ]]; then
   test "$(stat -c %d "$volume")" != "$(stat -c %d "$dir")"
   install_host

@@ -33,13 +33,31 @@ export async function importFusekiGeneration(db: PublicationConnection, index: S
   if (await journal.open()) return { alreadySealed: true, reusedParts: 0, submittedParts: 0 };
 
   const lease = await journal.acquireWriter();
+  let phase = 'read-checkpoints';
+  let reusedParts = 0, submittedParts = 0;
+  let result;
+  const describe = (error: unknown) => error instanceof Error ? `${error.name}: ${error.message}` : String(error);
   try {
-    return await upload();
-  } finally { await lease.close(); }
+    result = await upload();
+  } catch (primary) {
+    const message = `Fuseki staging failed during ${phase} (reusedParts=${reusedParts}, acknowledgedWrites=${submittedParts}): ${describe(primary)}`;
+    try {
+      await lease.close();
+    } catch (cleanup) {
+      throw new AggregateError([primary, cleanup], `${message}. Writer lease cleanup also failed: ${describe(cleanup)}`,
+        { cause: primary });
+    }
+    throw new Error(message, { cause: primary });
+  }
+  try {
+    await lease.close();
+  } catch (cleanup) {
+    throw new Error(`Generation sealed; writer lease cleanup failed before scoped publication: ${describe(cleanup)}`, { cause: cleanup });
+  }
+  return result;
 
   async function upload() {
     const previous = await journal.checkpoints();
-    let reusedParts = 0, submittedParts = 0;
     const write = async (name: string, build: () => Promise<string>) => {
       if (previous.delete(name)) { reusedParts++; return; }
       const triples = await build();
@@ -48,31 +66,42 @@ export async function importFusekiGeneration(db: PublicationConnection, index: S
     };
     let ordinal = 0;
     for (const batch of factBatches(facts, manifest)) {
+      phase = 'stage-facts at ordinal ' + ordinal;
       await write('facts-' + ordinal, () => batchStatements(db, graph, batch));
       ordinal += batch.length;
     }
 
+    phase = 'stage-ranking';
+    let rankBlock = 0;
     const blocks = await writeImpactIndex(facts, index.digest, async (digest, encoded) => {
+      phase = `stage-ranking block ${++rankBlock}/${impactIndex.blocks.length}`;
       await write('rank-' + digest, async () =>
         `GRAPH ${graph} { <urn:weftlet:rank:${digest}> <urn:weftlet:rank:block> "${encoded}" }`);
     });
     if (stableJsonDigest(blocks) !== metadata.rankDigest) throw Error('Ranking projection changed during import');
+    phase = 'stage-metadata';
     const header = Object.entries(metadata).map(([key, value]) => statement([graph, field(key), JSON.stringify(value)])).join('\n');
+    phase += ` (${Buffer.byteLength(header)} header bytes)`;
     await write('metadata', async () => `GRAPH ${graph} { ${header} }`);
     if (previous.size) throw Error('Unexpected import checkpoint');
 
     let tripleCount = Object.keys(metadata).length + blocks.blocks.length;
     const edges = new Set<string>();
+    let verified = 0;
     for (const batch of factBatches(facts, manifest)) {
+      phase = 'verify-facts at ordinal ' + verified;
       await verifyFactBatch(db, graph, batch);
+      verified += batch.length;
       for (const item of batch) {
         tripleCount += item.membership.length;
         edges.add(statement(item.edge));
       }
     }
+    phase = 'verify-cardinality';
     const count = await db.rows(`SELECT (COUNT(*) AS ?total) WHERE { GRAPH ${graph} { ?s ?p ?o } }`);
     if (Number(count[0]?.total) !== tripleCount + edges.size) throw Error('Unexpected staged generation size');
     for (let i = 0; i < blocks.blocks.length; i += 8) {
+      phase = `verify-ranking at block ${i + 1}/${blocks.blocks.length}`;
       const batch = blocks.blocks.slice(i, i + 8);
       const stored = await readFusekiImpactBlocks(graph.slice(1, -1), batch.map(b => b.digest), q => db.rows(q));
       for (const { digest, bytes } of batch) {
@@ -82,11 +111,13 @@ export async function importFusekiGeneration(db: PublicationConnection, index: S
           throw Error('Staged ranking block differs from verified input');
       }
     }
+    phase = 'verify-metadata';
     const headers = await db.rows(`SELECT ?envelope ?summary ?rankDigest ?digest WHERE { GRAPH ${graph} {
       ${graph} ${field('envelope')} ?envelope ; ${field('summary')} ?summary ;
         ${field('rankDigest')} ?rankDigest ; ${field('digest')} ?digest } }`);
     if (headers.length !== 1 || Object.entries(metadata).some(([k,v]) => headers[0]![k] !== v))
       throw Error('Staged metadata differs from verified input');
+    phase = 'seal-generation';
     await checkSpace?.();
     await journal.finish(lease);
     return { alreadySealed: false, reusedParts, submittedParts };

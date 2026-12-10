@@ -147,3 +147,9 @@ pnpm exec tsx scripts/agent-read-study/publish.ts publisher.json "$BUNDLE_DIR" "
 Save the returned `revision` with the deployment record. Supply that exact revision as the last argument when publishing its successor. The publisher verifies the bundle and repository, checks available bytes before new staging writes, and checks again before advancing the head. On a floor refusal, the previous publication remains readable. Free capacity on the dataset volume and repeat with the same bundle, digest and expected head. A partial stage resumes from its committed checkpoints.
 
 The reserve is independent of the eligible-history target. It has no maximum graph size. Disk availability is sampled between transactions. Peak space for a transaction, unrelated writers and filesystem failures still require operating headroom and independent backups. This command assumes trusted private operators on one host; see the [installed-service guide](../../docs/guides/HOSTED-FUSEKI.md) for authenticated deployment.
+
+### Measure one generation by publication phase
+
+Run `FUSEKI_JAR=/path/to/fuseki-server.jar bash scripts/agent-read-study/run.sh --single-volume` on Linux with GNU core utilities. To measure a particular filesystem, set `TMPDIR` to an existing directory on it with room for the public fixture and temporary database. The runner creates and removes its own study directory.
+
+This mode publishes one indexed public generation into a fresh database. JSON samples report allocated file bytes by basename immediately before the first fact, ranking and metadata writes, and after sealing. Directory totals at shutdown and after offline compaction also include directory allocation. Live phase samples are checkpoints in time and may miss peaks. The runner reopens the compacted volume and verifies the original scoped revision and exact cited assertion.

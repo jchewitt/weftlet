@@ -1,5 +1,23 @@
 # Validation evidence
 
+## December 10 native Fuseki publication field test
+
+TradePilot reported that 0.17.0 verified the saved export and its selected citations. The first hosted publication failed after 53m54s on Windows with Fuseki 5.6.0. For 586,923 assertions and 181,496 nodes the dedicated TDB2 directory grew from 0.19 GiB to 48.42 GiB allocated. All 4,586 assertion batches were staged. The last observation showed ranking uploads, an absent metadata checkpoint, zero seals and zero published heads. The visible timeout came from writer-lease cleanup. The first failing request and the relative contributions of indexes and intermediate writes remain unknown. The original snapshots remained byte-identical. The consumer subsequently removed the dedicated partial database and recovered 48.30 GiB of free space. The size inventory, export and diagnostic records survived. Six node/index files accounted for 34.84 GiB and the journal was empty at capture. Hosted reader parity, impact replay, restart and hosted query latency remain open.
+
+A separate public Linux run started with an empty TDB2 directory and published one 15,537-assertion generation. Allocated directory bytes were 212,992 initially, 308,731,904 after publication and shutdown, and 54,255,616 after offline compaction removed the old generation of TDB2 files. Reopening the compacted store returned the original scoped revision and cited assertion. This shows measurable amplification for a single publication without retained graph history. The public fixture does not establish the compacted size or failure cause of the partial Windows import. Reproduce with `bash scripts/agent-read-study/run.sh --single-volume` using the [study prerequisites](../scripts/agent-read-study/README.md).
+
+A repeat on Linux overlayfs measured regular-file allocation at the boundaries between transactions for the same 15,537-assertion fixture. The runner measured 0.43 MiB before the first fact write. Values below are MiB, rounded independently.
+
+| Completed stage | All files | nodes.dat | POS.dat | OSP.dat | nodes-data.obj | journal.jrnl |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Assertion writes | 277.10 | 89.24 | 43.62 | 47.89 | 25.00 | 0 |
+| Ranking uploads | 292.06 | 90.45 | 43.62 | 47.89 | 27.96 | 0 |
+| Metadata, verification and seal | 294.38 | 90.52 | 43.62 | 47.89 | 29.54 | 0 |
+
+About 94% of the pre-seal file growth occurred during assertion staging on this fixture. The samples measure allocated space between transactions. Neither transient peaks nor the Windows phase breakdown can be inferred from them.
+
+Real Fuseki fault-injection checks committed a fact batch, simulated loss of its acknowledgement, and then simulated a timeout during writer cleanup. The publisher reported the staging error first and retained both causes. An identical input reused the committed checkpoint. A separate test lost the cleanup acknowledgement following a successful seal, confirmed that the scope had no head, and published from the existing seal.
+
 ## 0.17.0 self-hosted release verification
 
 Both package tags point to `55d5aea3c54947fcc06c5268b3820de05a562f7a`. Each npm download matched its reviewed workflow archive byte for byte and matched the registry SHA-512. [Version PR](https://github.com/jchewitt/weftlet/pull/141) · [Publication and documentation dispatch](https://github.com/jchewitt/weftlet/actions/runs/48149576605)

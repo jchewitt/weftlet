@@ -29,10 +29,25 @@ export async function checkImportControls(db: PublicationConnection) {
       await db.update(q);
     }
   };
-  const race = await Promise.all(Array.from({ length: 2 }, () => importFusekiGeneration(simultaneous, racingIndex, racingCatalog)));
+  const lostClose = new DOMException('Lost lease cleanup acknowledgement', 'TimeoutError');
+  const failClose: PublicationConnection = { rows: q => simultaneous.rows(q), async update(q) {
+    await simultaneous.update(q);
+    if (q.startsWith('DELETE WHERE')) throw lostClose;
+  } };
+  const [winner] = await Promise.all([
+    importFusekiGeneration(simultaneous, racingIndex, racingCatalog),
+    assert.rejects(importFusekiGeneration(failClose, racingIndex, racingCatalog), e => {
+      assert.ok(e instanceof Error && e.cause === lostClose);
+      assert.match(e.message, /Generation sealed; writer lease cleanup failed before scoped publication/);
+      return true;
+    })
+  ]);
   assert.equal(arrivals, 2);
-  assert.ok(race.every(result => result.submittedParts > 0));
+  assert.ok(winner.submittedParts > 0);
   const racePublication = new FusekiPublications(db, racing.manifest.repositoryId, 'controls');
+  await assert.rejects(racePublication.resolve(), /Unknown published generation/);
+  assert.deepEqual(await importFusekiGeneration(db, racingIndex, racingCatalog),
+    { alreadySealed: true, reusedParts: 0, submittedParts: 0 });
   await racePublication.publish(snapshotId, racingIndex.digest, null);
   assert.equal((await racePublication.resolve()).evidenceDigest, racingIndex.digest);
 
@@ -47,11 +62,29 @@ export async function checkImportControls(db: PublicationConnection) {
   assert.deepEqual(await db.rows(`SELECT ?owner WHERE { GRAPH ${graph} { ${graph} <urn:fixture:owner> ?owner } }`), [{ owner: 'legacy' }]);
   await db.update(`DELETE DATA { ${sentinel} }`);
 
+  const primary = Error('Lost transaction acknowledgement');
+  const cleanup = new DOMException('Writer cleanup timed out', 'TimeoutError');
   const interrupted: PublicationConnection = { rows: q => db.rows(q), async update(q) {
     await db.update(q);
-    if (q.includes('<urn:weftlet:import:part> "facts-0"')) throw Error('Lost transaction acknowledgement');
+    if (q.includes('<urn:weftlet:import:part> "facts-0"')) throw primary;
+    if (q.startsWith('DELETE WHERE')) throw cleanup;
   } };
-  await assert.rejects(importFusekiGeneration(interrupted, index, catalog), /Lost transaction/);
+  await assert.rejects(importFusekiGeneration(interrupted, index, catalog), e => {
+    assert.ok(e instanceof AggregateError);
+    assert.equal(e.cause, primary);
+    assert.deepEqual(e.errors, [primary, cleanup]);
+    assert.match(e.message, /stage-facts at ordinal 0.*acknowledgedWrites=0.*Lost transaction acknowledgement.*cleanup also failed.*TimeoutError/);
+    return true;
+  });
+  const metadataFailure = Error('Metadata update timed out');
+  await assert.rejects(importFusekiGeneration({ rows: q => db.rows(q), async update(q) {
+    if (q.includes('<urn:weftlet:import:part> "metadata"')) throw metadataFailure;
+    await db.update(q);
+  } }, index, catalog), e => {
+    assert.ok(e instanceof Error && e.cause === metadataFailure);
+    assert.match(e.message, /stage-metadata.*header bytes.*reusedParts=1/);
+    return true;
+  });
   const [entry] = await db.rows(`SELECT ?slot WHERE { GRAPH ${graph} { ?slot w:ordinal 0 } }`);
   assert.ok(entry && entry.slot?.startsWith('urn:weftlet:study:fact:'));
   const ordinal = `GRAPH ${graph} { <${entry.slot}> w:ordinal 0 }`;
