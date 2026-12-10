@@ -59,6 +59,10 @@ export class ImportJournal {
     return new Set(rows.map(row => row.part!));
   }
 
+  async write(name: string, triples: string, lease: GenerationLease) {
+    await this.db.update(this.writeStatement(name, triples, lease));
+  }
+
   writeStatement(name: string, triples: string, lease: GenerationLease) {
     const checkpoint = `${this.graph} ${part} ${JSON.stringify(name)}`;
     return `INSERT { ${triples} GRAPH ${catalog} { ${checkpoint} } }
