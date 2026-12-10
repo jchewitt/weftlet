@@ -25,6 +25,7 @@ import { SnapshotGraphExplorationService } from '../../src/graph/neighborhood.js
 import { SnapshotGraphDiscoveryService } from '../../src/graph/discovery.js';
 import { parseImpactScanRequest } from '../../src/graph/impact-request.js';
 import { checkDeadWriter, checkRetention } from './retention-controls.js';
+import { checkLargeMetadata } from './metadata-controls.js';
 import { checkImportControls } from './import-controls.js';
 import { exportSnapshot } from '../../src/application/delivery/export.js';
 import { stageFusekiBundle } from '../../src/application/delivery/fuseki.js';
@@ -112,6 +113,7 @@ async function run(endpoint: string, larger: boolean) {
     await checkRetention(db);
     await checkDeadWriter(db);
     await checkImportControls(db);
+    await checkLargeMetadata(db, work);
     const indexA = await indexes.read(a.manifest.snapshotId);
     const catalogA = await discovery.catalog({ snapshotId: a.manifest.snapshotId });
     await importFusekiGeneration(db, indexA, catalogA);

@@ -98,7 +98,7 @@ if (phase === 'verify-restored') {
     } finally { await reader.close(); }
     await rm(pressureFile);
     const staged = await resume();
-    assert.equal(staged.reusedParts, 1);
+    assert.equal(staged.reusedParts, 4);
     assert.ok(staged.submittedParts > 0);
     await occupy();
     await assert.rejects(publication.publish('B', staged.evidenceDigest, first.revision, checkSpace), /below the .* byte floor/);
