@@ -59,12 +59,12 @@ export class ImportJournal {
     return new Set(rows.map(row => row.part!));
   }
 
-  async write(name: string, triples: string, lease: GenerationLease) {
+  writeStatement(name: string, triples: string, lease: GenerationLease) {
     const checkpoint = `${this.graph} ${part} ${JSON.stringify(name)}`;
-    await this.db.update(`INSERT { ${triples} GRAPH ${catalog} { ${checkpoint} } }
+    return `INSERT { ${triples} GRAPH ${catalog} { ${checkpoint} } }
       WHERE { ${lease.guard} GRAPH ${catalog} { ${this.owned} .
         FILTER NOT EXISTS { ${checkpoint} } FILTER NOT EXISTS { ${this.graph} ${complete} ?done }
-        FILTER NOT EXISTS { ${this.graph} ${seal} ?digest } } }`);
+        FILTER NOT EXISTS { ${this.graph} ${seal} ?digest } } }`;
   }
 
   async finish(lease: GenerationLease) {

@@ -7,7 +7,7 @@ import { FusekiPublications, generation, type PublicationConnection } from '../.
 
 // Small independent controls keep injected corruption away from the two hydrated generations.
 export async function checkImportControls(db: PublicationConnection) {
-  const fixture = explorerFixture(0);
+  const fixture = explorerFixture(300);
   const { repositoryId, snapshotId } = fixture.manifest;
   // Stop both identical writers just before their first data transaction. Both have claimed
   // the fresh generation and observed an empty checkpoint journal at this point.
@@ -16,6 +16,17 @@ export async function checkImportControls(db: PublicationConnection) {
   const racingIndexes = new SnapshotIndexReader(racingStore);
   const racingIndex = await racingIndexes.read(snapshotId);
   const racingCatalog = await new SnapshotGraphDiscoveryService(racingStore, racingIndexes).catalog({ snapshotId });
+  const raceGraph = generation(racing.manifest.repositoryId, snapshotId);
+  const failTransaction: PublicationConnection = { rows: q => db.rows(q), async update(q) {
+    if (!q.includes('<urn:weftlet:import:part> "facts-0"')) return db.update(q);
+    assert.ok(q.includes('<urn:weftlet:import:part> "facts-128"'));
+    // A missing, non-SILENT source fails on the server after the earlier INSERTs.
+    await db.update(q + '; COPY GRAPH <urn:fixture:absent> TO GRAPH <urn:fixture:copy>');
+  } };
+  await assert.rejects(importFusekiGeneration(failTransaction, racingIndex, racingCatalog), /stage-facts at ordinal 0.*Fuseki update failed/);
+  assert.deepEqual(await db.rows(`SELECT ?s WHERE { GRAPH ${raceGraph} { ?s ?p ?o } } LIMIT 1`), []);
+  assert.deepEqual(await db.rows(`SELECT ?part WHERE { GRAPH <urn:weftlet:publication:v1> {
+    ${raceGraph} <urn:weftlet:import:part> ?part } }`), []);
   let releaseWriters!: () => void;
   const bothReady = new Promise<void>(resolve => { releaseWriters = resolve; });
   let arrivals = 0;
@@ -76,13 +87,17 @@ export async function checkImportControls(db: PublicationConnection) {
     assert.match(e.message, /stage-facts at ordinal 0.*acknowledgedWrites=0.*Lost transaction acknowledgement.*cleanup also failed.*TimeoutError/);
     return true;
   });
+  const checkpoints = await db.rows(`SELECT ?part WHERE { GRAPH <urn:weftlet:publication:v1> {
+    ${graph} <urn:weftlet:import:part> ?part } } ORDER BY ?part`);
+  assert.deepEqual(checkpoints.map(row => row.part), ['facts-0', 'facts-128', 'facts-256']);
+  await assert.rejects(new FusekiPublications(db, repositoryId, 'controls').resolve(), /Unknown published generation/);
   const metadataFailure = Error('Metadata update timed out');
   await assert.rejects(importFusekiGeneration({ rows: q => db.rows(q), async update(q) {
     if (q.includes('<urn:weftlet:import:part> "metadata"')) throw metadataFailure;
     await db.update(q);
   } }, index, catalog), e => {
     assert.ok(e instanceof Error && e.cause === metadataFailure);
-    assert.match(e.message, /stage-metadata.*header bytes.*reusedParts=1/);
+    assert.match(e.message, /stage-metadata.*header bytes.*reusedParts=3/);
     return true;
   });
   const [entry] = await db.rows(`SELECT ?slot WHERE { GRAPH ${graph} { ?slot w:ordinal 0 } }`);

@@ -1,5 +1,20 @@
 # Validation evidence
 
+## Bounded assertion writes on a single saved export
+
+On December 10, two fresh Linux overlayfs TDB2 datasets received the same public 15,537-assertion export (manifest SHA-256 `87ee42a474d4a6712fa0d09cf93503269bdd3fce5939d0c8eb378f5fda677ca7`). The control used the single-checkpoint writer at `9e989ce`. The candidate sent 31 assertion update requests. Both submitted the same 174 total checkpoints, verified the complete generation, and returned the same scoped revision and full cited assertion after offline compaction and restart. The replay used the saved bundle and original receipt.
+
+| Allocated bytes | Single-checkpoint writer | Grouped writer |
+| --- | ---: | ---: |
+| Regular files immediately before assertions | 446,464 | 446,464 |
+| Regular files after assertion staging | 290,377,728 | 125,775,872 |
+| Regular files after ranking uploads | 306,069,504 | 141,467,648 |
+| Regular files after seal | 308,506,624 | 143,757,312 |
+| Database directory after publication and shutdown | 309,198,848 | 144,457,728 |
+| Database directory after offline compaction | 54,222,848 | 54,222,848 |
+
+On this export the grouped writer reduced post-assertion allocation by 56.7% and settled pre-compaction allocation by 53.3%. These boundary samples leave transient peaks unmeasured. The Windows partial import and its primary timeout remain separate field findings. [Reproduce the allocation study](../scripts/agent-read-study/README.md#measure-one-generation-by-publication-phase)
+
 ## December 10 native Fuseki publication field test
 
 TradePilot reported that 0.17.0 verified the saved export and its selected citations. The first hosted publication failed after 53m54s on Windows with Fuseki 5.6.0. For 586,923 assertions and 181,496 nodes the dedicated TDB2 directory grew from 0.19 GiB to 48.42 GiB allocated. All 4,586 assertion batches were staged. The last observation showed ranking uploads, an absent metadata checkpoint, zero seals and zero published heads. The visible timeout came from writer-lease cleanup. The first failing request and the relative contributions of indexes and intermediate writes remain unknown. The original snapshots remained byte-identical. The consumer subsequently removed the dedicated partial database and recovered 48.30 GiB of free space. The size inventory, export and diagnostic records survived. Six node/index files accounted for 34.84 GiB and the journal was empty at capture. Hosted reader parity, impact replay, restart and hosted query latency remain open.
