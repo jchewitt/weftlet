@@ -1,5 +1,15 @@
 # @weftlet/toolkit
 
+## 0.17.1
+
+### Patch Changes
+
+- 3353710: Report the first failed Fuseki staging phase and its checkpoint counts. If releasing the writer lease also fails, preserve both errors in order so operators can identify the original failure.
+- 688730d: Reduce TDB2 allocation during hosted publication by committing bounded groups of existing assertion checkpoints together. Interrupted imports can reuse checkpoints written by earlier toolkit versions.
+  
+  Large generation metadata strings now use shorter SPARQL tokens in the same guarded transaction. Publication keeps the original stored RDF literals, digests and request timeout.
+- @weftlet/core@0.17.1
+
 ## 0.17.0
 
 ### Minor Changes
