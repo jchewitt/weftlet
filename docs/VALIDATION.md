@@ -1,5 +1,16 @@
 # Validation evidence
 
+## 0.17.1 hosted publication release verification
+
+Both public npm downloads matched their prepared workflow archives byte-for-byte and matched npm's SHA-512 integrity. Both package tags resolve to `d99f1db77caadd11e6a155b397d7d0501d7b5c19`. The release preparation, registry publication, tagged release records and documentation update dispatch passed. [Version PR](https://github.com/jchewitt/weftlet/pull/160) · [Publication workflow](https://github.com/jchewitt/weftlet/actions/runs/48636085881)
+
+| Package release | Archive bytes | Verified SHA-512 integrity |
+| --- | ---: | --- |
+| [`@weftlet/core@0.17.1`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/core%400.17.1) | 23,012 | `sha512-vv+wPxuZwT4ITmhfcxeMg4SKpsLTgoDzgUucA1yUbrtUYMxm/tBrqxcp8Xjj0Sj3EPeJP58gWCtoiHqFCnZm0Q==` |
+| [`@weftlet/toolkit@0.17.1`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/toolkit%400.17.1) | 1,127,150 | `sha512-xTg9nLTOUow070LOjlHh96kpQ0ALVb6eCL2hmWztIRJlcMh71TAEuaC2vcr0sm3oB5B9I6yfiEMQQgS3E20DXg==` |
+
+The measured storage and metadata results below use public Linux fixtures. The native Windows field replay still needs the verified pair, the retained bundle and a fresh private Fuseki dataset. [Field-test procedure](guides/HOSTED-FUSEKI.md#first-live-test-on-an-existing-project)
+
 ## Bounded assertion writes on a single saved export
 
 On December 10, two fresh Linux overlayfs TDB2 datasets received the same public 15,537-assertion export (manifest SHA-256 `87ee42a474d4a6712fa0d09cf93503269bdd3fce5939d0c8eb378f5fda677ca7`). The control used the single-checkpoint writer at `9e989ce`. The candidate sent 31 assertion update requests. Both submitted the same 174 total checkpoints, verified the complete generation, and returned the same scoped revision and full cited assertion after offline compaction and restart. The replay used the saved bundle and original receipt.
@@ -16,6 +27,8 @@ On December 10, two fresh Linux overlayfs TDB2 datasets received the same public
 On this export the grouped writer reduced post-assertion allocation by 56.7% and settled pre-compaction allocation by 53.3%. These boundary samples leave transient peaks unmeasured. The Windows partial import and its primary timeout remain separate field findings. [Reproduce the allocation study](../scripts/agent-read-study/README.md#measure-one-generation-by-publication-phase)
 
 A separate synthetic public bundle exercised a large metadata envelope. It carried 12,288 coverage strings alongside the small public explorer graph. The single-literal update request was 12,582,600 bytes and exceeded the existing 30-second request timeout in the metadata phase. The candidate bound shorter string tokens within the same guarded update. The same envelope then passed full import verification and publication. A subsequent read recovered every coverage string and the original cited assertion, and a repeat reused the existing seal. This isolates one public failure mode. The field run did not identify its first failing request.
+
+The combined fixes also published a public 64-module TypeScript corpus on Linux. Strict hydration with real SCIP produced 124,532 assertions. Staging the verified export and publishing its scoped head took 427.295 seconds. After shutdown the database directory occupied 5,697,757,184 allocated bytes and the export directory occupied 231,256,064 bytes. Restarting Fuseki returned the original scoped revision and exact cited assertion. This run used one writer and one generation and measured the database before compaction. There is no matched 0.17.0 measurement on this larger corpus. [Qualification results](https://github.com/jchewitt/weftlet/pull/161)
 
 ## December 10 native Fuseki publication field test
 
