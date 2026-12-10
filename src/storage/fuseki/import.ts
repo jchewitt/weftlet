@@ -5,6 +5,7 @@ import { generation, type PublicationConnection } from './publication.js';
 import { writeImpactIndex } from './impact-index.js';
 import { readFusekiImpactBlocks } from './impact-block.js';
 import { batchStatements, factBatches, field, statement, verifyFactBatch } from './import-facts.js';
+import { metadataTerms } from './import-metadata.js';
 import { factUpdateGroups } from './fact-update-groups.js';
 import { ImportJournal } from './import-journal.js';
 
@@ -66,9 +67,9 @@ export async function importFusekiGeneration(db: PublicationConnection, index: S
       submittedParts += statements.length;
       acknowledgedWrites++;
     };
-    const write = async (name: string, build: () => Promise<string>) => {
+    const write = async (name: string, build: (name: string) => string) => {
       if (previous.delete(name)) { reusedParts++; return; }
-      await submit([journal.writeStatement(name, await build(), lease)]);
+      await submit([build(name)]);
     };
 
     async function* pendingFacts() {
@@ -92,14 +93,16 @@ export async function importFusekiGeneration(db: PublicationConnection, index: S
     let rankBlock = 0;
     const blocks = await writeImpactIndex(facts, index.digest, async (digest, encoded) => {
       phase = `stage-ranking block ${++rankBlock}/${impactIndex.blocks.length}`;
-      await write('rank-' + digest, async () =>
-        `GRAPH ${graph} { <urn:weftlet:rank:${digest}> <urn:weftlet:rank:block> "${encoded}" }`);
+      await write('rank-' + digest, name => journal.writeStatement(name,
+        `GRAPH ${graph} { <urn:weftlet:rank:${digest}> <urn:weftlet:rank:block> "${encoded}" }`, lease));
     });
     if (stableJsonDigest(blocks) !== metadata.rankDigest) throw Error('Ranking projection changed during import');
     phase = 'stage-metadata';
-    const header = Object.entries(metadata).map(([key, value]) => statement([graph, field(key), JSON.stringify(value)])).join('\n');
-    phase += ` (${Buffer.byteLength(header)} header bytes)`;
-    await write('metadata', async () => `GRAPH ${graph} { ${header} }`);
+    await write('metadata', () => {
+      const { triples, bindings } = metadataTerms(graph, metadata);
+      phase += ` (${Buffer.byteLength(triples) + Buffer.byteLength(bindings)} header bytes)`;
+      return journal.writeStatement('metadata', triples, lease, bindings);
+    });
     if (previous.size) throw Error('Unexpected import checkpoint');
 
     let tripleCount = Object.keys(metadata).length + blocks.blocks.length;

@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { persistedJsonDigest, sha256 } from '@weftlet/core';
 import { explorerFixture } from '../../examples/explorer/fixture.js';
 
-export async function volumeBundle(work: string, repository: string, id: string) {
+export async function volumeBundle(work: string, repository: string, id: string, unresolved: string[] = []) {
   const raw = explorerFixture(600);
   const facts = raw.facts.map(f => ({ ...f, snapshotId: id }));
-  const snapshot = { ...raw, facts, manifest: { ...raw.manifest, repositoryId: repository, snapshotId: id,
+  const snapshot = { ...raw, facts, unresolved, manifest: { ...raw.manifest, repositoryId: repository, snapshotId: id,
     extractorVersions: { assembly: 'standalone-graph-v12' }, configurationDigest: sha256('fixture'),
     contentDigest: persistedJsonDigest(facts) } };
   const directory = join(work, id);
