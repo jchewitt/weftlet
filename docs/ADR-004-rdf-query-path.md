@@ -38,6 +38,10 @@ hydrate/link the sources, and retrieve downstream implementations/contracts/test
 the extraction and linkage plumbing, not live model comprehension.
 
 RDF validation does not activate OWL reasoning or make compiled OML the query backend.
-That compiler decision is a separate milestone. SPARQLJS 3.7.4 is pinned for syntax inspection
-and is also a Comunica transitive dependency; upstream marks it deprecated, so replacement
-should be evaluated on the next query-engine upgrade.
+
+Weftlet directly pins SPARQLJS 3.7.4 to check local SELECT syntax before loading
+Comunica 5.6.0. The engine upgrade removed the previous transitive dependency on
+SPARQLJS. Upstream has deprecated the parser. We retained it for this startup fix
+because changing the syntax tree could alter the checks for SERVICE, remote datasets
+and updates. A replacement needs separate tests for those restrictions and for
+equivalent results on supported local queries.
