@@ -1,5 +1,15 @@
 # Validation evidence
 
+## Fresh npm startup patch candidate
+
+A fresh 0.17.1 npm install failed at CLI and MCP startup on native Windows and Linux. The generated Comunica 5.4.1 engine constructed the newly resolved SPARQL source actor 5.6.0 without its required HTTP invalidator. On Linux, changing just that actor to 5.5.1 restored CLI help. Frozen installs could miss this regression.
+
+The patch based on `541afaa` updates the engine to 5.6.0 and loads it only after a local SELECT passes query checks. Linux Node 24.19.0 passed the frozen build, MCP startup tests, real TypeScript-to-SPARQL projection comparison and a simulated engine failure covering saved evidence, SHACL and remote-query rejection. The packed-consumer gate now exercises CLI help and a real SELECT with fresh npm dependency resolution. Installation commands, agents, providers, viewer, graph format and storage settings are unchanged. The changeset describes the upgrade. Published archive verification and a native Windows consumer replay are separate checks.
+
+## 0.17.1 consumer storage follow-up
+
+The Windows field replay with a working dependency lock published the 586,923-assertion graph and checked selected evidence through hosted readers and restart. The separate offline TDB2 compaction study measured about 36.97 GiB allocated before compaction, 39.23 GiB at peak and 2.26 GiB after compaction. The selected proofs survived. These measurements describe one dataset and include no promise of universal savings or exhaustive equivalence. Fuseki remains optional.
+
 ## 0.17.1 hosted publication release verification
 
 Both public npm downloads matched their prepared workflow archives byte-for-byte and matched npm's SHA-512 integrity. Both package tags resolve to `d99f1db77caadd11e6a155b397d7d0501d7b5c19`. The release preparation, registry publication, tagged release records and documentation update dispatch passed. [Version PR](https://github.com/jchewitt/weftlet/pull/160) · [Publication workflow](https://github.com/jchewitt/weftlet/actions/runs/48636085881)
