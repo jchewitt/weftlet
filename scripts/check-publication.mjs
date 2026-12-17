@@ -218,7 +218,7 @@ try {
     }
     // Exercise the documented npm archive pair as well as the pinned npx commands.
     await promisify(execFile)(process.execPath,
-      [npmCli, '--cache', npmCache, 'install', '--save-dev', '--ignore-scripts', '--no-audit', '--no-fund', coreArchive, toolkitArchive],
+      [npmCli, '--cache', npmCache, 'install', '--save-dev', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', coreArchive, toolkitArchive],
       { cwd: freshProject, timeout: 180_000, maxBuffer: 4 * 1024 * 1024 });
     const installed = JSON.parse(await readFile(join(freshProject, 'package-lock.json'), 'utf8'));
     for (const [name, archive] of [['@weftlet/core', coreArchive], ['@weftlet/toolkit', toolkitArchive]]) {
@@ -228,6 +228,15 @@ try {
         throw new Error(`Documented archive installation did not install reviewed ${name} bytes`);
       }
     }
+    const help = run(process.execPath, [join(freshProject, 'node_modules/@weftlet/toolkit/dist/cli.js'), '--help'], freshProject);
+    if (!help.includes('impact scan')) throw new Error('Fresh npm install failed to display CLI help');
+    // Exercise npm's fresh transitive resolution even though CLI startup no longer loads Comunica.
+    run(process.execPath, ['--input-type=module', '-e', `
+      import { CG, RdfEvidenceGraph } from '@weftlet/toolkit';
+      const graph = new RdfEvidenceGraph({ manifest: { scope: ['public'] }, facts: [] });
+      const { rows } = await graph.select('SELECT ?scope WHERE { ?s <' + CG + 'scope> ?scope }');
+      if (rows.length !== 1 || rows[0].scope !== 'public') throw new Error('Fresh npm SELECT failed');
+    `], freshProject);
     await smokeProjectSetup(freshProject, registryPackages.get('@weftlet/toolkit').manifest.version);
     await smokeCiSetup(freshProject, join(freshProject, 'node_modules/@weftlet/toolkit'));
   } finally {

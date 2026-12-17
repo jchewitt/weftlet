@@ -1,4 +1,4 @@
-import { QueryEngine } from '@comunica/query-sparql';
+import type { QueryEngine } from '@comunica/query-sparql';
 import { constants } from 'node:buffer';
 import { pipeline } from 'node:stream/promises';
 import type { Writable } from 'node:stream';
@@ -19,7 +19,14 @@ import { RdfPartitions } from './rdf-partitions.js';
 import { validatePartitions } from './partitioned-shacl.js';
 import { projectRdfFacts } from './rdf-projection.js';
 export { factIri, nodeIri } from './rdf-records.js';
-const engine = new QueryEngine();
+// CLI startup, MCP and validation must work independently of the local SELECT engine.
+let engine: QueryEngine | undefined;
+async function localQueryEngine() {
+  if (engine) return engine;
+  const { QueryEngine } = await import('@comunica/query-sparql');
+  return engine ??= new QueryEngine();
+}
+
 const SparqlParser = (createRequire(import.meta.url)('sparqljs') as {
   Parser: new () => { parse(query: string): { type: string; queryType?: string; from?: unknown } };
 }).Parser;
@@ -80,12 +87,13 @@ export class RdfEvidenceGraph {
     if (ast.type !== 'query' || ast.queryType !== 'SELECT' || ast.from || hasService(ast)) {
       throw new Error('Only local read queries are supported; remote datasets and updates are disabled');
     }
+    const queryEngine = await localQueryEngine();
     const indexed = this.indexed ??= new RdfPartitions(this.snapshot);
     const source = {
       match: (s?: Term | null, p?: Term | null, o?: Term | null, g?: Term | null) => Readable.from(indexed.match(s, p, o, g)),
       countQuads: (s?: Term | null, p?: Term | null, o?: Term | null, g?: Term | null) => indexed.countMatches(s, p, o, g),
     };
-    const stream = await engine.queryBindings(sparql, { sources: [{ type: 'rdfjs', value: source }], unionDefaultGraph: true });
+    const stream = await queryEngine.queryBindings(sparql, { sources: [{ type: 'rdfjs', value: source }], unionDefaultGraph: true });
     const rows: Record<string, string>[] = [];
     let truncated = false;
     for await (const binding of stream) {
