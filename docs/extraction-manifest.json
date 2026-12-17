@@ -108,7 +108,7 @@
       "destinationPath": "package.json",
       "sourceSha256": "a575dbb2fed8c554b95e8e9b3e03a0c21cab1be7249860bbebc18e046b2ff78d",
       "modified": true,
-      "destinationSha256": "6ba51a5f329f72bba2173c187bc6d019eb1bc31a872b310e51d27787c1825fa5"
+      "destinationSha256": "d0c8aaef16e1c539c996d3d4545edeafa1fc100ad222b7bc5bcf444af3e2e80b"
     },
     {
       "sourcePath": "tools/context-graph/packages/core/LICENSE",
@@ -129,7 +129,7 @@
       "destinationPath": "packages/core/README.md",
       "sourceSha256": "6044bf7b9a3dc793f41e2ff048546ed11938957d10a5b143eb1739ac4cd7477c",
       "modified": true,
-      "destinationSha256": "967dac4b12148dbe69f95c344f5c5c21f4f97e4cf6aea0636dab7a14ebeda355"
+      "destinationSha256": "596ffad76ea344b5c65c1b4b8a5892c51ce4b2a0548ac0cbf0568576dbfc5fa9"
     },
     {
       "sourcePath": "tools/context-graph/packages/core/THIRD_PARTY_NOTICES.md",
@@ -143,7 +143,7 @@
       "destinationPath": "packages/core/package.json",
       "sourceSha256": "2a29066eb8452f22fafcb06bb035a84dda93c5705dba32aba600a1b7e5aaf19c",
       "modified": true,
-      "destinationSha256": "7ea4cdf551bd6874625a3690977b561fcefe5f0fc4c42d19d60fa6291fd2f050"
+      "destinationSha256": "58b5e6e54e143b11532a6e5814b578aab974641a3c3a727a39231b5adab7f20a"
     },
     {
       "sourcePath": "tools/context-graph/packages/core/src/core.ts",
@@ -580,7 +580,6 @@
     ".agents/skills/release-documentation/SKILL.md",
     ".changeset/README.md",
     ".changeset/config.json",
-    ".changeset/fresh-query-engine.md",
     ".changeset/release-plan.json",
     ".github/workflows/check.yml",
     ".github/workflows/fuseki-publication.yml",

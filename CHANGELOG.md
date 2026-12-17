@@ -1,5 +1,12 @@
 # @weftlet/toolkit
 
+## 0.17.2
+
+### Patch Changes
+
+- c013b4e: Fix CLI and MCP startup on fresh npm installs by updating the Comunica SPARQL engine to match its query actors. Weftlet now loads that engine only for local SELECT queries. Existing snapshots and configuration remain compatible.
+- @weftlet/core@0.17.2
+
 ## 0.17.1
 
 ### Patch Changes
