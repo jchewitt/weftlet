@@ -3,17 +3,16 @@
   "packages": [
     {
       "name": "@weftlet/core",
-      "version": "0.17.1",
-      "previousVersion": "0.17.0"
+      "version": "0.17.2",
+      "previousVersion": "0.17.1"
     },
     {
       "name": "@weftlet/toolkit",
-      "version": "0.17.1",
-      "previousVersion": "0.17.0"
+      "version": "0.17.2",
+      "previousVersion": "0.17.1"
     }
   ],
   "changesets": [
-    "fuseki-publication-errors.md",
-    "group-fuseki-assertion-writes.md"
+    "fresh-query-engine.md"
   ]
 }

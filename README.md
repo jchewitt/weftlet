@@ -34,7 +34,7 @@ npx weftlet doctor
 ```
 
 <!-- weftlet:release:start -->
-Package versions in this checkout/archive: `@weftlet/toolkit@0.17.1` and `@weftlet/core@0.17.1`.
+Package versions in this checkout/archive: `@weftlet/toolkit@0.17.2` and `@weftlet/core@0.17.2`.
 <!-- weftlet:release:end -->
 
 `init` creates `context-graph.config.json`, offers source/provider/client choices,
