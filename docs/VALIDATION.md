@@ -1,10 +1,21 @@
 # Validation evidence
 
-## Fresh npm startup patch candidate
+## 0.17.2 fresh installation release verification
+
+Both npm downloads matched the prepared workflow archives byte for byte and matched the registry SHA-512 values. Both package tags point to `f9c949b89fbf075416e10c0d25598fd42114e3a3`. GitHub completed trusted publication, release records and the downstream documentation dispatch. The website deployment is tracked separately. [Fix](https://github.com/jchewitt/weftlet/pull/163) · [Version PR](https://github.com/jchewitt/weftlet/pull/164) · [Release workflow](https://github.com/jchewitt/weftlet/actions/runs/50122760249)
+
+| Package release | Archive bytes | Verified SHA-512 integrity |
+| --- | ---: | --- |
+| [`@weftlet/core@0.17.2`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/core%400.17.2) | 23,016 | `sha512-oJdQZ3MGm6/A+tcxkl+o6gUn10XFa4xcPsRRLu30hK+Tg6hzUBXMTKSnXFJWTI0E/pv3/h48T7+NkM4Y46Gi8w==` |
+| [`@weftlet/toolkit@0.17.2`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/toolkit%400.17.2) | 1,128,702 | `sha512-sedb16Ii3BplwY8G8KiBX7bQ4/k8AxHQtv7RFJP+UuqtIWFqFJ9pWKE2CLv5n4HrNAtAetkYvuPfb5dhezJc3Q==` |
+
+A fresh public npm install on Linux Node 24.2.0 with `--save-exact --ignore-scripts` matched both archive integrities. CLI help, initialization, config validation, discovery of nine stdio MCP tools and a local SELECT passed. The engine and SPARQL source actor both resolved to 5.6.0. Native Windows startup and onboarding passed in GitHub Actions. A native Windows consumer replay of these public archives remains separate.
+
+### Regression and scope
 
 A fresh 0.17.1 npm install failed at CLI and MCP startup on native Windows and Linux. The generated Comunica 5.4.1 engine constructed the newly resolved SPARQL source actor 5.6.0 without its required HTTP invalidator. On Linux, changing just that actor to 5.5.1 restored CLI help. Frozen installs could miss this regression.
 
-The patch based on `541afaa` updates the engine to 5.6.0 and loads it only after a local SELECT passes query checks. Linux Node 24.19.0 passed the frozen build, MCP startup tests, real TypeScript-to-SPARQL projection comparison and a simulated engine failure covering saved evidence, SHACL and remote-query rejection. A fresh install of both local archives resolved engine and actor 5.6.0, displayed CLI help, listed all nine stdio MCP tools and returned the expected scope from a real SELECT. An isolated version rehearsal generated 0.17.2 for both packages. Installation commands, agents, providers, viewer, graph format and storage settings are unchanged. The changeset describes the upgrade. Published archive verification and a native Windows consumer replay are separate checks.
+Weftlet now loads Comunica only after a local SELECT passes query checks. The simulated engine failure test covers access to saved evidence, SHACL and remote-query rejection. Linux Node 24.19.0 passed 38 core and 1,317 toolkit tests with four skips. The packed-consumer smoke included real TypeScript indexing, SPARQL, strict validation and MCP. This patch leaves snapshot formats, configuration and hosted storage unchanged.
 
 ## 0.17.1 consumer storage follow-up
 
@@ -19,7 +30,7 @@ Both public npm downloads matched their prepared workflow archives byte-for-byte
 | [`@weftlet/core@0.17.1`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/core%400.17.1) | 23,012 | `sha512-vv+wPxuZwT4ITmhfcxeMg4SKpsLTgoDzgUucA1yUbrtUYMxm/tBrqxcp8Xjj0Sj3EPeJP58gWCtoiHqFCnZm0Q==` |
 | [`@weftlet/toolkit@0.17.1`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/toolkit%400.17.1) | 1,127,150 | `sha512-xTg9nLTOUow070LOjlHh96kpQ0ALVb6eCL2hmWztIRJlcMh71TAEuaC2vcr0sm3oB5B9I6yfiEMQQgS3E20DXg==` |
 
-The measured storage and metadata results below use public Linux fixtures. The native Windows field replay still needs the verified pair, the retained bundle and a fresh private Fuseki dataset. [Field-test procedure](guides/HOSTED-FUSEKI.md#first-live-test-on-an-existing-project)
+The measured storage and metadata results below use public Linux fixtures. See the [Windows consumer follow-up](#0171-consumer-storage-follow-up) for the subsequent field replay. [Field-test procedure](guides/HOSTED-FUSEKI.md#first-live-test-on-an-existing-project)
 
 ## Bounded assertion writes on a single saved export
 
