@@ -1,14 +1,11 @@
 # Graph explorer milestone before 2.0
 
-The local and portable Cytoscape explorer shipped in 0.8.0. Focused caller navigation is part of 0.16.0. The [self-hosted 1.0 plan](SELF-HOSTED-GRAPH-PLAN.md) schedules the deployable service, PostgreSQL, Sigma overview and vocabulary viewer before 1.0.
-
-The maintainer selected **both portable reports and a local explorer**, explicitly allowing
-a bundled application rather than a single HTML file. Portable reports should cover explicit
-selected product areas with visible navigation boundaries; the local explorer can browse the
-full saved snapshot. Optional hosting as a Docker service
-on an existing SSH-managed host is desired. Available infrastructure does not select a
-database or authorize changing a shared deployment. The [query boundary decision](ADR-044-viewer-query-boundary.md)
-records the proposed local/hosted/storage split and its connection to the [2.0 plan](WEFTLET-2.0-PLAN.md).
+Weftlet shipped the local and portable Cytoscape explorer in 0.8.0, focused caller
+navigation in 0.16.0 and the self-hosted Node reader in 0.17.0. Use a focused
+[portable report](PORTABLE-EXPLORER.md) for static sharing or the live reader for
+full saved evidence. The [self-hosted plan](SELF-HOSTED-GRAPH-PLAN.md) tracks the
+Sigma overview and vocabulary viewer. [ADR 044](ADR-044-viewer-query-boundary.md)
+records the deployment decision.
 
 ## User problem and verified baseline
 
@@ -61,7 +58,7 @@ approved intent. A declared source and approval of its extracted assertions rema
 | V1 — Shared query contract and index | Intent/source discovery, search, neighborhoods, paths, fact details, coverage and gaps over one pinned saved snapshot; reusable immutable index | Equivalence with existing graph facts and CLI/MCP queries, stable IDs/cursors/provenance, mixed authority, negative/empty cases and no saved-byte changes. Benchmark first-load and repeated-query cost before selecting a database. |
 | V2 — Explorer application | Modular app using the selected graph library and shared data contract, with the interactions above | Real browser checks for starting at intent, following business/async/code relationships, returning to prior scope, drag/pan/zoom, readable edge selection, keyboard use and structured evidence. Do not substitute markup snapshots for interaction tests. |
 | V3 — Both delivery modes | Local read-only HTTP service and indexed portable export bundle using the same app | The same selection yields the same assertion IDs, citations and authority through both loaders. Support static CI hosting; expose export coverage and unsupported/offline operations explicitly. Avoid a single huge JSON/string or full-graph render. Retain existing HTML/DOT/SVG compatibility during migration. |
-| V4 — Packaging and deployable service | Fresh npm consumer support, versioned assets, documented Docker service with persistent storage and explicit authentication boundary | Fresh install/build/export/serve smoke; no CDN requirement; license inventory; no model/Docker ontology dependency for saved queries; Docker readiness and read-only evidence tests. Review configuration before any shared-host deployment. |
+| V4 — Packaging and deployable service | The installed Node API and UI can serve a verified export or a published Fuseki generation. Docker packaging is optional. | Check clean-host install, asset and license inventory, readiness, query parity, shutdown, restart and evidence preservation without a source checkout or model credentials. Test the container against the same contract. |
 | V5 — Consumer acceptance | Bounded real-project viewer evaluation before moving into 2.0 | Verify the reported intent visibility, readable navigation and actual relationship retrieval on the consumer's saved graph. Retain latency/memory/coverage evidence and browser results without exporting private source or graph payloads publicly. |
 
 V1 does not change the impact-ranking acceptance denominator. It provides explicit browsing
@@ -75,8 +72,7 @@ exact assertion detail, snapshot counts, and a shared revision-aware index for d
 neighborhoods and paths. Both CLI and MCP expose the new queries. The V2 application now provides local HTTP access, intent-first Cytoscape navigation and
 structured diagnostic/assertion drill-down. Public real-browser interaction checks are distinct
 from private consumer acceptance. The portable loader supports complete selected neighborhoods and explicit frontier boundaries.
-Hosted deployment and private acceptance remain subsequent work;
-do not mark V0–V5 complete from query or public browser tests alone.
+Private acceptance of navigation and sustained load remains separate from shipping the hosted reader.
 
 ## Graph library evaluation
 
@@ -132,15 +128,24 @@ The application should live-query the same evidence service as agents. HTTP and 
 layers over shared semantics; current local stdio MCP remains supported. A portable loader
 answers the same supported read contract from exported indexed data and states its limits.
 
-Initially preserve immutable snapshots/artifacts in a persistent volume; object storage is a
-natural hosted extension. The optional 1.0 PostgreSQL adapter serves immutable snapshots and metadata. A separate schema can support
-2.0 proposal/review/publication records. Redis is optional for later jobs/coordination. Vector
-search is a separate future capability, not a replacement for graph edges or provenance. No
-MySQL/MongoDB/RDF-database migration is selected merely because a service is available.
+### Deployment contract
 
-The Docker service must be reviewable locally before deployment. Host/SSH connection, routing,
-TLS, authentication, per-project access, storage/backups, imports and operating limits still need
-concrete configuration. No automatic uploads or public graph hosting are authorized by this plan.
+Use the versioned toolkit and core packages for the Node service. The toolkit ships
+the CLI entry point, compiled API, browser assets and notices. CI can lock the
+runtime dependencies, install them with `npm ci` on a compatible Node host and run
+the service under a supervisor. The [Compose example](guides/HOSTED-FUSEKI.md#optional-docker-compose-deployment)
+wraps the same toolkit. Building an image, pushing it and deploying it are separate
+operator decisions. Keep packaging in the deployment pipeline. There is no graph
+configuration flag for generating Docker images. Edge and serverless targets need
+separate lifecycle, storage and memory qualification.
+
+Use [a verified bundle](VIEWER.md#serve-ci-evidence-from-another-machine) for a
+filesystem deployment or [Fuseki/TDB2](guides/HOSTED-FUSEKI.md) for indexed storage.
+Keep durable evidence outside the replaceable application directory. Configure the
+listener, allowed origin, authentication and storage at deployment time. Pass secrets
+through the host environment or secret manager. Changing packaging or routing leaves
+semantic extraction identity unchanged. Check the readiness output and read a known
+cited assertion after restart before directing clients to a new deployment.
 
 2.0 adds proposal → scoped review decision → source-adapter publication/PR → refreshed snapshot.
 The explorer may show those records later, but it must not directly edit compiled facts or grant

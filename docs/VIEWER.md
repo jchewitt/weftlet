@@ -118,7 +118,7 @@ The client uses `POST api/v1/query` relative to the service directory and pins e
 Bundle serving is available from 0.17.0. Install the same release on your producer and reader host, then use the installed CLI.
 
 ```sh
-npm install --save-exact @weftlet/toolkit@0.17.0 @weftlet/core@0.17.0
+npm install --save-exact @weftlet/toolkit@0.17.2 @weftlet/core@0.17.2
 npx --no-install weftlet --help
 ```
 

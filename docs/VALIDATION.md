@@ -4285,3 +4285,12 @@ After freeing the fixture allocation, the identical verified successor bundle re
 ### December 8, 2026 — Installed Fuseki publisher
 
 The public Linux volume drill packed both candidate packages, installed the archive pair in an independent npm directory and invoked that installed CLI outside the source checkout. Against private loopback Fuseki 5.6.0 it published A and B, read their registered identities and revisions, and reused the sealed successor after low-space interruption. Status on a deliberately unregistered legacy identity retained its revision and evidence digest and returned a null snapshot ID. A 1-byte bundle transfer limit rejected the larger input. Two publications and a fresh cross-filesystem recovery retained the original and successor evidence. The npm registry release and TradePilot's private deployment have separate acceptance records. [Publisher guide](guides/HOSTED-PUBLICATION.md)
+
+## Reader deployment documentation reconciliation
+
+Reviewed the November viewer planning notes against the 0.17.2 Node reader, bundle
+and Compose guides on `5d92e6b`. [Deployment packaging](VIEWER-EXPLORER-PLAN.md#deployment-contract)
+now covers optional containers, reproducible dependencies and operator-owned
+deployment. The [owner-intent investigation](OWNER-INTENT-RETRIEVAL.md) already
+records the subsequent 0.8.1 resolution. Release documentation tests, changed
+relative links and inventory checks passed. No deployment or runtime change.

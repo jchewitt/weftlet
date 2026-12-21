@@ -1,13 +1,12 @@
 # ADR 044: shared evidence queries for the graph explorer
 
-**November 23 scope decision.** The [self-hosted 1.0 plan](SELF-HOSTED-GRAPH-PLAN.md) moves deployable graph reads, optional PostgreSQL storage, a Sigma overview and the vocabulary viewer into open-source 1.0. It supersedes earlier hosting deferrals below. The managed commercial product remains in 2.0.
-
-Status: agreed on 2026-11-05; shared discovery/index and the local application are implemented.
-Focused portable reports are the next independent implementation; hosted deployment remains pending.
+**Status.** The local and portable explorers shipped in 0.8.0. The Node reader
+shipped in 0.17.0. The [self-hosted plan](SELF-HOSTED-GRAPH-PLAN.md) tracks the
+remaining open-source work. Managed commercial services remain in 2.0.
 
 ## Context
 
-The existing HTML viewer is a rendering of one bounded Context Pack. It cannot discover
+The original HTML viewer was a rendering of one bounded Context Pack. It could not discover
 intent outside that page or retrieve deeper neighborhoods on navigation. The maintainer
 requests an intent-first interactive graph application for both portable CI reports and local
 use, with optional Docker hosting and a path to 2.0 review/backfill workflows.
@@ -30,16 +29,12 @@ export. A bundle may contain multiple assets/data shards; a single index.html is
 Static report coverage is explicit, and unavailable operations must not silently fall back to
 incomplete data. Preserve the existing bounded export API while adding the explorer path.
 
-Storage and access are independent choices: filesystem snapshots can back a local or hosted
-API, while a portable bundle needs no API runtime. A future tested database driver is optional;
-it does not select the viewer deployment mode. Keep connection credentials on the service side.
-Do not introduce a `snapshotOnly` switch that incorrectly disables local live querying.
-
-A deployable Docker service is useful before 2.0. Keep existing immutable graph artifacts on
-persistent storage initially. PostgreSQL fits metadata and later transactional review/approval
-history; an RDF store remains a measured performance option, not a prerequisite. Redis and
-vector storage are optional future capabilities with distinct purposes. Do not select several
-databases without a demonstrated requirement or provision shared infrastructure from this ADR.
+The maintainer clarified the packaging decision on 2026-11-05. A team can run
+the installed Node service directly or package it in Docker. Hosting and storage
+are independent choices. Both a filesystem export and private Fuseki can back a
+live reader, while static reports need no running API. The [deployment contract](VIEWER-EXPLORER-PLAN.md#deployment-contract)
+keeps operational settings and credentials separate from evidence and extraction
+identity. CI controls distribution and deployment.
 
 For 2.0, reviewed proposals and publication events are versioned records associated with exact
 claims and source revisions. Write-back occurs through supported source adapters, followed by
@@ -55,6 +50,6 @@ access controls and operational configuration; no private graph is uploaded by d
 
 The first [implementation increment](EXPLORER-DISCOVERY.md) adds shared discovery and index
 support. The subsequent local application uses Cytoscape and shared read queries; focused
-portable reports use complete selected neighborhoods with explicit frontier boundaries. Database
-migration, hosted deployment, new providers, approval workflows and license changes remain separate. Current 1.0 consumer
-acceptance and the narrow SELinux release remain separately tracked.
+portable reports use complete selected neighborhoods with explicit frontier boundaries. The
+[self-hosting guide](guides/HOSTED-FUSEKI.md) covers private deployment.
+Consumer acceptance and approval workflows remain separately tracked.
