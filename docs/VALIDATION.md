@@ -4314,7 +4314,11 @@ passed these public-fixture checks during development.
   Unknown and retired IDs failed. Single-snapshot serving remained the default.
 - Focused tests cover shared opens, idle eviction, bounded admission during slow
   cleanup, draining in-flight reads on shutdown, and recovery from a lost pin.
-  The lease cleanup refinements received separate tests after the first database run.
+  GitHub's [Fuseki qualification](https://github.com/jchewitt/weftlet/actions/runs/50882117107)
+  passed after both lease fixes.
+- The local suite passed 38 core and 1,323 toolkit tests with four skips. After
+  separating HTTP routing and option validation, the build, 11 focused tests and
+  architecture check passed with 43 advisory findings.
 
 The setting grants access to all retained publications in one configured scope.
 Only trusted jobs should receive this access. CI supplies exact snapshot IDs and

@@ -21,8 +21,9 @@ In the viewer, start in intent, contracts, implementation or evidence. Search by
 
 ## Share one reader across pull requests
 
-The multi-snapshot option is part of the next minor release. Existing installations
-serve one pinned graph until the operator explicitly enables history access.
+Check `weftlet --help` for `--history-readers` before configuring this option.
+Versions through 0.17.2 serve one snapshot per process. New readers also serve
+one pinned graph until the operator explicitly enables history access.
 
 Use one reader for development and CI when **every client may read every retained
 publication in the same repository and publication scope**. This includes older

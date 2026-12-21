@@ -67,6 +67,22 @@ function query(select: SelectReader, value: unknown): Promise<unknown> {
   }
 }
 
+function readRoute(request: IncomingMessage, defaultId: string, history: boolean) {
+  const url = request.url ?? '';
+  if (request.method === 'GET') {
+    if (url === '/explorer.json') return { snapshot: defaultId };
+    if (history && url.startsWith('/explorer.json?')) {
+      const fields = new URL(url, 'http://localhost').searchParams;
+      if (fields.size !== 1 || !fields.has('snapshot')) throw Error('Expected one snapshot ID');
+      return { snapshot: fields.get('snapshot')! };
+    }
+  }
+  if (url !== '/' + graphReadPath && url !== '/api/query') return { status: 404, error: 'Unknown explorer resource' };
+  if (request.method !== 'POST') return { status: 405, error: 'Use POST for bounded read queries' };
+  if (request.headers['content-type']?.split(';')[0] !== 'application/json') return { status: 415, error: 'Use application/json' };
+  return { query: true };
+}
+
 /** Loopback by default. A container-facing listener requires authenticated proxy mode. */
 export async function startExplorerServer(service: ExplorerReadService | ExplorerService, options: {
   withSnapshot?: <T>(id: string, run: (reader: ExplorerReadService) => Promise<T>) => Promise<T>;
@@ -117,26 +133,17 @@ export async function startExplorerServer(service: ExplorerReadService | Explore
       send(response, 401, { error: 'Graph read credential required' }); return;
     }
     try {
-      const metadata = request.method === 'GET' && (request.url === '/explorer.json' ||
-        (options.withSnapshot && request.url?.startsWith('/explorer.json?')));
       const asset = assets.get(request.url ?? '');
       if (request.method === 'GET' && asset) {
         response.writeHead(200, { 'Content-Type': asset[1]! }); response.end(assetBytes.get(asset[0]!)); return;
       }
-      if (!metadata && request.url !== '/' + graphReadPath && request.url !== '/api/query') { send(response, 404, { error: 'Unknown explorer resource' }); return; }
-      if (!metadata && request.method !== 'POST') { send(response, 405, { error: 'Use POST for bounded read queries' }); return; }
-      if (!metadata && request.headers['content-type']?.split(';')[0] !== 'application/json') { send(response, 415, { error: 'Use application/json' }); return; }
+      const route = readRoute(request, identity.snapshotId, !!options.withSnapshot);
+      if (route.status) { send(response, route.status, { error: route.error }); return; }
       if (activeQueries >= 4) { send(response, 429, { error: 'Explorer is busy; retry after current reads complete' }); return; }
       activeQueries++;
       try {
-        if (metadata) {
-          let id = identity.snapshotId;
-          if (request.url !== '/explorer.json') {
-            const fields = new URL(request.url!, 'http://localhost').searchParams;
-            if (fields.size !== 1 || !fields.has('snapshot')) throw Error('Expected one snapshot ID');
-            id = fields.get('snapshot')!;
-          }
-          const details = await select(id, reader => reader.metadata());
+        if (route.snapshot !== undefined) {
+          const details = await select(route.snapshot, reader => reader.metadata());
           send(response, 200, { ...details, ...(options.sourceUrlTemplate ? { sourceUrlTemplate: options.sourceUrlTemplate } : {}) });
         } else {
           send(response, 200, await query(select, await jsonBody(request)));
