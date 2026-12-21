@@ -100,6 +100,8 @@ export class GenerationReader {
     } catch (error) { await lease.close(); throw error; }
   }
   private closing = false;
+  private pinLost = false;
+  get reusable() { return !this.closing && !this.pinLost; }
   private readonly operations = new Set<Promise<unknown>>();
 
   private async withOperation<T>(run: () => Promise<T>): Promise<T> {
@@ -241,9 +243,14 @@ export class GenerationReader {
   service(): ExplorerReadService {
     const snapshot = snapshotContext(this.saved.manifest);
     const pinned = async () => {
-      await this.lease.assertActive();
-      const pin = await this.publications.resolve(this.saved.manifest.snapshotId);
-      if (pin.evidenceDigest !== this.summary.digest) throw Error('Lost generation pin');
+      try {
+        await this.lease.assertActive();
+        const pin = await this.publications.resolve(this.saved.manifest.snapshotId);
+        if (pin.evidenceDigest !== this.summary.digest) throw Error('Lost generation pin');
+      } catch (error) {
+        this.pinLost = true;
+        throw error;
+      }
     };
     return {
       snapshotIdentity: snapshot,

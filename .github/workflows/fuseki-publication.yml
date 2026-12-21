@@ -8,6 +8,8 @@ on:
       - 'src/interfaces/hosted-publication.ts'
       - 'src/interfaces/hosted-serve.ts'
       - 'src/application/fuseki/**'
+      - 'src/application/reader-pool.ts'
+      - 'src/visualization/explorer/app.ts'
       - 'docs/examples/hosted-fuseki/**'
       - 'src/visualization/explorer-server.ts'
       - 'src/graph/discovery*.ts'

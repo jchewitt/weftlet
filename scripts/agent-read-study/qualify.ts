@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { fork } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -30,6 +30,8 @@ import { checkImportControls } from './import-controls.js';
 import { exportSnapshot } from '../../src/application/delivery/export.js';
 import { stageFusekiBundle } from '../../src/application/delivery/fuseki.js';
 import { importFusekiGeneration } from '../../src/storage/fuseki/import.js';
+import { withServer } from './restored-clients.js';
+import { createGraphReadClient } from '../../src/infrastructure/graph-read-client.js';
 import { buildPair } from './fixture.js';
 import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js';
 import { GenerationReader } from '../../src/application/fuseki/reader.js';
@@ -243,7 +245,24 @@ async function run(endpoint: string, larger: boolean) {
       await assert.rejects(racing.resolve(loser), /Unknown published/);
       assert.equal((await publications.resolve()).revision, first);
       // Only this transaction publishes B. A's reader, browser and MCP all keep their pin.
-      const second = await publications.publish(snapB, digestB, first);
+      const settings = join(work, 'hosted.json');
+      await writeFile(settings, JSON.stringify({ repository, endpoint, scope: 'default' }));
+      let second!: string;
+      await withServer(resolve('dist/cli.js'), settings, ['--history-readers', '1'], '', async ready => {
+        assert.equal(ready.snapshotId, snapA);
+        const pinned = (s: GraphSnapshot) => createGraphReadClient({ baseUrl: ready.listenUrl,
+          snapshotId: s.manifest.snapshotId, contentDigest: s.manifest.contentDigest });
+        const main = pinned(a), review = pinned(b);
+        const change = { ...query, snapshotId: snapB };
+        await assert.rejects(review.scan(change), /Unknown published/);
+        second = await publications.publish(snapB, digestB, first);
+        const next = { ...query, continuation: initial.exploration.continuation };
+        const pages = await Promise.all([main.scan(next), review.scan(change)]);
+        assert.deepEqual(pages, [await oracle(next), await oracle(change)]);
+        await assert.rejects(review.scan({ ...change, continuation: next.continuation }), /HTTP 400/);
+        assert.equal((await (await fetch(ready.listenUrl + '/explorer.json')).json()).snapshot.snapshotId, snapA);
+        console.log('Shared reader kept A pinned while B became available, with distinct impact results and cursors.');
+      });
       // A delayed retry of A returns its original receipt and leaves B current.
       assert.equal(await publications.publish(snapA, digestA, null), first);
       assert.equal((await publications.resolve()).revision, second);

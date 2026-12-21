@@ -241,7 +241,7 @@
       "destinationPath": "src/interfaces/cli.ts",
       "sourceSha256": "c68f5f35a5325cc03811b0d4ffb6d58c31a9b4e6115fcb2c5e4fda9560a34714",
       "modified": true,
-      "destinationSha256": "7446095b282eaf586230182d918a7a06fc7a65012b5f9a9721eefb7836d3da87"
+      "destinationSha256": "f789ab39089589ab7832fde154cfbbc8793f3caa952119788eea6d7d3a11f6e0"
     },
     {
       "sourcePath": "tools/context-graph/src/config.test.ts",
@@ -581,6 +581,7 @@
     ".changeset/README.md",
     ".changeset/config.json",
     ".changeset/release-plan.json",
+    ".changeset/shared-fuseki-reader.md",
     ".github/workflows/check.yml",
     ".github/workflows/fuseki-publication.yml",
     ".github/workflows/publish.yml",
@@ -1112,6 +1113,8 @@
     "src/application/mapping-service.ts",
     "src/application/overlay.test.ts",
     "src/application/overlay.ts",
+    "src/application/reader-pool.test.ts",
+    "src/application/reader-pool.ts",
     "src/application/recovery/operations.ts",
     "src/application/retention/inputs.ts",
     "src/application/retention/maintenance.ts",

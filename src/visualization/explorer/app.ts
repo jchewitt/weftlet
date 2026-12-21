@@ -11,9 +11,19 @@ import { showScopeDetails } from './scope-details.js';
 type SavedScope = { scope: Scope; viewport: ViewportState; authority: string };
 
 async function main() {
-  const response = await fetch('./explorer.json');
+  const selection = new URLSearchParams(location.hash.slice(1));
+  const requested = selection.get('snapshot');
+  // A link opened in the same tab can change just the fragment. Discard the old
+  // graph, cursors and pending requests before displaying the newly selected pin.
+  window.addEventListener('hashchange', () => {
+    if (requested !== null || new URLSearchParams(location.hash.slice(1)).has('snapshot')) location.reload();
+  });
+  if (requested !== null && (!requested.trim() || selection.size !== 1)) throw Error('Expected one snapshot ID');
+  const metadataUrl = requested === null ? './explorer.json' : './explorer.json?' + selection.toString();
+  const response = await fetch(metadataUrl);
   if (!response.ok) throw new Error('Unable to open the saved-evidence explorer');
   const metadata: ExplorerMetadata = await response.json();
+  if (requested !== null && metadata.snapshot.snapshotId !== requested) throw Error('Requested snapshot is unavailable');
   if (metadata.version !== 1) throw new Error('Unsupported explorer data version');
   const source: ExplorerDataSource = metadata.mode === 'portable' ? await PortableEvidenceSource.open(metadata)
     : { metadata, ...createGraphReadClient({ baseUrl: new URL('./', document.baseURI), snapshotId: metadata.snapshot.snapshotId,
@@ -165,7 +175,7 @@ async function main() {
   displayState(metadata);
   byId('refresh-state').hidden = metadata.mode !== 'local';
   byId('refresh-state').onclick = () => {
-    void fetch('./explorer.json').then(async response => {
+    void fetch(metadataUrl).then(async response => {
       if (!response.ok) throw new Error('Unable to refresh checkout state');
       displayState(await response.json());
     }).catch(error => { byId('error').textContent = error.message; byId('error').hidden = false; });

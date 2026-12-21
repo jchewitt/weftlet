@@ -4294,3 +4294,28 @@ now covers optional containers, reproducible dependencies and operator-owned
 deployment. The [owner-intent investigation](OWNER-INTENT-RETRIEVAL.md) already
 records the subsequent 0.8.1 resolution. Release documentation tests, changed
 relative links and inventory checks passed. No deployment or runtime change.
+
+## Shared Fuseki reader candidate
+
+The opt-in [reader pool](guides/HOSTED-FUSEKI.md#share-one-reader-across-pull-requests)
+changes read routing in the Node service. The existing publication format,
+extraction, local setup, providers and portable reports are unchanged. No private
+deployment, model run or consumer-scale memory qualification is implied.
+
+Linux, Node 24.19.0, Java 21 and a disposable loopback Fuseki 5.6.0 with TDB2
+passed these public-fixture checks during development.
+
+- Published a successor while one reader served two 15,537-assertion snapshots.
+  Concurrent impact queries matched their respective local evidence. The new
+  snapshot was unavailable before publication and rejected the old page cursor.
+- After compaction and restore, two stdio MCP clients using the installed toolkit
+  recovered distinct original assertions through one URL. Chromium inspected a
+  selected historical proof. A restricted scope rejected that same generation.
+  Unknown and retired IDs failed. Single-snapshot serving remained the default.
+- Focused tests cover shared opens, idle eviction, bounded admission during slow
+  cleanup, draining in-flight reads on shutdown, and recovery from a lost pin.
+  The lease cleanup refinements received separate tests after the first database run.
+
+The setting grants access to all retained publications in one configured scope.
+Only trusted jobs should receive this access. CI supplies exact snapshot IDs and
+digests and manages retention for its review window.

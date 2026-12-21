@@ -231,4 +231,9 @@ weftlet-mcp --graph-url https://graph.example.org --snapshot <saved-id> --conten
 
 The operator supplies the snapshot ID and optional **content digest** from the export receipt. The host separately uses the **manifest SHA-256** to verify the bundle. For authenticated HTTPS, pass `WEFTLET_VIEWER_TOKEN` to the MCP process using your agent's secret/environment configuration. Keep the credential out of command arguments and committed config. For an SSH tunnel, use the forwarded loopback HTTP URL.
 
+For parallel CI reviews, the [shared reader option](HOSTED-FUSEKI.md#share-one-reader-across-pull-requests)
+lets multiple MCP processes use one URL with different snapshot pins. Supply each job's
+exact snapshot ID and content digest from the trusted producer. Keep the pin unchanged
+throughout the review, including continuation pages.
+
 Start with `impact.scan` for a task or changed file. Inspect a cited assertion with `graph.fact`, discover entry points with `graph.catalog`, then follow `graph.neighbors` and `graph.paths`. Each call defaults to the configured snapshot ID. Continuation tokens keep the original query and snapshot constraints. If the host is unreachable, the agent receives a tool error and can retry that same query when connectivity returns. This process reads saved evidence; current checkout and current-diff validation belong to the source project. Ordinary project MCP registration still uses `weftlet-mcp` without hosted arguments.
