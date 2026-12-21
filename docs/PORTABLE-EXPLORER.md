@@ -75,5 +75,7 @@ those abandoned export files. Do not delete graph caches or snapshots as recover
 
 Focused selection is not privacy redaction: the bundle contains exact saved assertions,
 citations and source-snapshot metadata. Review that inventory before sharing; the command never
-uploads or publishes it. Optional authenticated Docker hosting and database adapters are separate
-work, not prerequisites for either current viewer mode.
+uploads or publishes it. To browse beyond this report, use a reader with the
+[full saved export](VIEWER.md#serve-ci-evidence-from-another-machine) or a
+[published Fuseki graph](guides/HOSTED-FUSEKI.md). Both run directly on Node
+with optional Docker packaging.
