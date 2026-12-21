@@ -8,10 +8,11 @@ import { writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { createGraphReadClient } from '../../src/infrastructure/graph-read-client.js';
 import { chromium } from 'playwright-core';
 import type { GraphFact } from '@weftlet/core';
 
-async function withServer(cli: string, settings: string, args: string[], token: string,
+export async function withServer(cli: string, settings: string, args: string[], token: string,
   check: (ready: { listenUrl: string; snapshotId: string; contentDigest: string }) => Promise<void>) {
   const child = spawn(process.execPath, [cli, 'hosted', 'serve', '--settings', settings, '--port', '0', ...args],
     { cwd: dirname(settings), env: { ...process.env, WEFTLET_VIEWER_TOKEN: token }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -26,7 +27,8 @@ async function withServer(cli: string, settings: string, args: string[], token: 
 }
 
 /** Restart the installed service in an independent host directory and recover exact client evidence. */
-export async function checkRestoredClients(endpoint: string, repository: string, scope: string, settings: string, contentDigest: string, expected: GraphFact) {
+export async function checkRestoredClients(endpoint: string, repository: string, scope: string, settings: string, contentDigest: string, expected: GraphFact,
+  historical: { proof: GraphFact; contentDigest: string }) {
   const cli = process.env.WEFTLET_QUALIFIED_CLI!;
   const token = randomBytes(32).toString('hex');
   await writeFile(settings, JSON.stringify({ endpoint, repository, scope }), { flag: 'wx' });
@@ -50,11 +52,35 @@ export async function checkRestoredClients(endpoint: string, repository: string,
   await withServer(cli, settings, [], token, async ready => {
     assert.equal(ready.snapshotId, expected.snapshotId);
     assert.equal(ready.contentDigest, contentDigest);
+    const foreign = createGraphReadClient({ baseUrl: ready.listenUrl, snapshotId: historical.proof.snapshotId });
+    await assert.rejects(foreign.catalog(), /pinned snapshot/);
     await readClients(ready.listenUrl, cli, contentDigest, expected);
+  });
+  const historyArgs = ['--history-readers', '1'];
+  await withServer(cli, settings, historyArgs, token, async ready => {
+    const client = (snapshotId: string) => createGraphReadClient({ baseUrl: ready.listenUrl, snapshotId });
+    await assert.rejects(client('A').catalog(), /retired/);
+    await assert.rejects(client('absent').catalog(), /Unknown published/);
+    const older = historical.proof;
+    await Promise.all([
+      readClients(ready.listenUrl, cli, contentDigest, expected, 'skip'),
+      readClients(ready.listenUrl, cli, historical.contentDigest, older, 'explicit'),
+    ]);
+    // Replace the idle historical reader, then reopen it. The startup reader stays on E.
+    assert.equal((await client('D').catalog()).snapshot.snapshotId, 'D');
+    assert.deepEqual((await client(older.snapshotId).fact({ factId: older.id })).fact, older);
+    assert.equal((await (await fetch(ready.listenUrl + '/explorer.json')).json()).snapshot.snapshotId, expected.snapshotId);
+  });
+  const restricted = settings + '.review';
+  await writeFile(restricted, JSON.stringify({ endpoint, repository, scope: 'review' }), { flag: 'wx' });
+  await withServer(cli, restricted, historyArgs, token, async ready => {
+    const other = createGraphReadClient({ baseUrl: ready.listenUrl, snapshotId: historical.proof.snapshotId });
+    await assert.rejects(other.catalog(), /Unknown published/);
+    assert.equal((await fetch(ready.listenUrl + '/explorer.json?snapshot=B')).status, 400);
   });
 }
 
-async function readClients(url: string, cli: string, contentDigest: string, expected: GraphFact) {
+async function readClients(url: string, cli: string, contentDigest: string, expected: GraphFact, browserMode: 'default' | 'explicit' | 'skip' = 'default') {
   const agent = new Client({ name: 'recovery-qualification', version: '1' });
   try {
     await agent.connect(new StdioClientTransport({
@@ -67,10 +93,11 @@ async function readClients(url: string, cli: string, contentDigest: string, expe
     const contents = response.content as { text: string }[];
     assert.deepEqual(JSON.parse(contents[1]!.text).fact, expected);
 
+    if (browserMode === 'skip') return;
     const browser = await chromium.launch({ executablePath: process.env.WEFTLET_BROWSER_EXECUTABLE, chromiumSandbox: true });
     try {
       const page = await browser.newPage();
-      await page.goto(url);
+      await page.goto(browserMode === 'default' ? url : url + '/#snapshot=' + encodeURIComponent(expected.snapshotId));
       await page.waitForFunction(() => document.querySelector('#status')?.textContent?.includes('enter a node'));
       await page.locator('#related button').filter({ hasText: expected.subject.label }).first().click();
       await page.waitForFunction(label => document.querySelector('#scope')?.textContent === label, expected.subject.label);

@@ -5,6 +5,7 @@ import { parseGraphCatalogRequest, parseGraphFactRequest } from '../graph/discov
 import { parseGraphNeighborsRequest } from '../graph/neighborhood-request.js';
 import { parseImpactScanRequest } from '../graph/impact-request.js';
 import { parseGraphPathsRequest } from '../graph/path-request.js';
+import { ReaderCapacityError } from '../application/reader-pool.js';
 import type { ExplorerService } from '../application/explorer-service.js';
 import { graphReadPath } from '../infrastructure/graph-read-client.js';
 import { sourceLink } from './source-links.js';
@@ -39,31 +40,68 @@ async function jsonBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 type ReadMethods = Omit<ExplorerReadService, 'snapshotIdentity'>;
-async function query(service: ReadMethods, snapshotId: string, value: unknown): Promise<unknown> {
+type SelectReader = <T>(snapshotId: string, run: (service: ReadMethods) => Promise<T>) => Promise<T>;
+
+function query(select: SelectReader, value: unknown): Promise<unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a query object');
   const envelope = value as Record<string, unknown>;
   if (Object.keys(envelope).sort().join(',') !== 'method,params') throw new Error('Expected method and params');
-  const methods = {
-    'impact.scan': (params: unknown) => service.impact(parseImpactScanRequest(params)),
-    'graph.catalog': (params: unknown) => service.discovery.catalog(parseGraphCatalogRequest(params)),
-    'graph.fact': (params: unknown) => service.discovery.fact(parseGraphFactRequest(params)),
-    'graph.neighbors': (params: unknown) => service.exploration.neighbors(parseGraphNeighborsRequest(params)),
-    'graph.paths': (params: unknown) => service.paths.paths(parseGraphPathsRequest(params)),
-  };
-  if (typeof envelope.method !== 'string' || !Object.hasOwn(methods, envelope.method)) throw new Error('Unsupported read query');
-  const params = envelope.params as { snapshotId?: unknown } | undefined;
-  if (!params || params.snapshotId !== snapshotId) throw new Error('Query must use the pinned snapshot');
-  return service.withOperation(async () => {
-    await service.pinned();
-    const result = await methods[envelope.method as keyof typeof methods](params);
-    await service.pinned();
-    return result;
-  });
+  const params = envelope.params;
+  const snapshotId = (params as { snapshotId?: unknown } | null)?.snapshotId;
+  if (typeof snapshotId !== 'string') throw Error('Query must use the pinned snapshot');
+  // Validate the complete request before leasing a generation or displacing a warm reader.
+  const read = <P>(parsed: P, invoke: (reader: ReadMethods, request: P) => unknown) =>
+    select(snapshotId, service => service.withOperation(async () => {
+      await service.pinned();
+      const result = await invoke(service, parsed);
+      await service.pinned();
+      return result;
+    }));
+  switch (envelope.method) {
+    case 'impact.scan': return read(parseImpactScanRequest(params), (s, q) => s.impact(q));
+    case 'graph.catalog': return read(parseGraphCatalogRequest(params), (s, q) => s.discovery.catalog(q));
+    case 'graph.fact': return read(parseGraphFactRequest(params), (s, q) => s.discovery.fact(q));
+    case 'graph.neighbors': return read(parseGraphNeighborsRequest(params), (s, q) => s.exploration.neighbors(q));
+    case 'graph.paths': return read(parseGraphPathsRequest(params), (s, q) => s.paths.paths(q));
+    default: throw Error('Unsupported read query');
+  }
+}
+
+function readRoute(request: IncomingMessage, defaultId: string, history: boolean) {
+  const url = request.url ?? '';
+  if (request.method === 'GET') {
+    if (url === '/explorer.json') return { snapshot: defaultId };
+    if (history && url.startsWith('/explorer.json?')) {
+      const fields = new URL(url, 'http://localhost').searchParams;
+      if (fields.size !== 1 || !fields.has('snapshot')) throw Error('Expected one snapshot ID');
+      return { snapshot: fields.get('snapshot')! };
+    }
+  }
+  if (url !== '/' + graphReadPath && url !== '/api/query') return { status: 404, error: 'Unknown explorer resource' };
+  if (request.method !== 'POST') return { status: 405, error: 'Use POST for bounded read queries' };
+  if (request.headers['content-type']?.split(';')[0] !== 'application/json') return { status: 415, error: 'Use application/json' };
+  return { query: true };
 }
 
 /** Loopback by default. A container-facing listener requires authenticated proxy mode. */
-export async function startExplorerServer(service: ExplorerReadService | ExplorerService, options: { port?: number; listenHost?: '127.0.0.1' | '0.0.0.0'; assetsRoot?: URL; sourceUrlTemplate?: string; hostedAccess?: HostedAccess } = {}) {
+export async function startExplorerServer(service: ExplorerReadService | ExplorerService, options: {
+  withSnapshot?: <T>(id: string, run: (reader: ExplorerReadService) => Promise<T>) => Promise<T>;
+  port?: number;
+  listenHost?: '127.0.0.1' | '0.0.0.0';
+  assetsRoot?: URL;
+  sourceUrlTemplate?: string;
+  hostedAccess?: HostedAccess;
+} = {}) {
   const identity = 'snapshotIdentity' in service ? service.snapshotIdentity : service.index.snapshot.manifest;
+  const select: SelectReader = async (id, run) => {
+    if (id === identity.snapshotId) return run(service);
+    if (!options.withSnapshot) throw Error('Query must use the pinned snapshot');
+    if (!id.trim() || id.length > 256) throw Error('Invalid snapshot ID');
+    return options.withSnapshot(id, async selected => {
+      if (selected.snapshotIdentity.snapshotId !== id) throw Error('Reader snapshot identity mismatch');
+      return run(selected);
+    });
+  };
   const port = options.port ?? 4173;
   const host = options.listenHost ?? '127.0.0.1';
   if (host !== '127.0.0.1' && !(host === '0.0.0.0' && options.hostedAccess))
@@ -95,21 +133,26 @@ export async function startExplorerServer(service: ExplorerReadService | Explore
       send(response, 401, { error: 'Graph read credential required' }); return;
     }
     try {
-      if (request.method === 'GET' && request.url === '/explorer.json') {
-        send(response, 200, { ...await service.metadata(), ...(options.sourceUrlTemplate ? { sourceUrlTemplate: options.sourceUrlTemplate } : {}) }); return;
-      }
       const asset = assets.get(request.url ?? '');
       if (request.method === 'GET' && asset) {
         response.writeHead(200, { 'Content-Type': asset[1]! }); response.end(assetBytes.get(asset[0]!)); return;
       }
-      if (request.url !== '/' + graphReadPath && request.url !== '/api/query') { send(response, 404, { error: 'Unknown explorer resource' }); return; }
-      if (request.method !== 'POST') { send(response, 405, { error: 'Use POST for bounded read queries' }); return; }
-      if (request.headers['content-type']?.split(';')[0] !== 'application/json') { send(response, 415, { error: 'Use application/json' }); return; }
+      const route = readRoute(request, identity.snapshotId, !!options.withSnapshot);
+      if (route.status) { send(response, route.status, { error: route.error }); return; }
       if (activeQueries >= 4) { send(response, 429, { error: 'Explorer is busy; retry after current reads complete' }); return; }
       activeQueries++;
-      try { send(response, 200, await query(service, identity.snapshotId, await jsonBody(request))); }
-      finally { activeQueries--; }
-    } catch (error) { send(response, 400, { error: error instanceof Error ? error.message : 'Read query failed' }); }
+      try {
+        if (route.snapshot !== undefined) {
+          const details = await select(route.snapshot, reader => reader.metadata());
+          send(response, 200, { ...details, ...(options.sourceUrlTemplate ? { sourceUrlTemplate: options.sourceUrlTemplate } : {}) });
+        } else {
+          send(response, 200, await query(select, await jsonBody(request)));
+        }
+      } finally { activeQueries--; }
+    } catch (error) {
+      send(response, error instanceof ReaderCapacityError ? 429 : 400,
+        { error: error instanceof Error ? error.message : 'Read query failed' });
+    }
   });
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;

@@ -44,13 +44,15 @@ if (phase === 'stage') {
   assert.equal((await budget.preview(unlimited)).totalBytes, 0);
   let previous = null;
   let last: Awaited<ReturnType<typeof stage>> | undefined;
+  let historical: typeof last;
   for (const id of ['A','B','C','D','E']) {
     last = await stage(id, previous); previous = last.revision;
+    if (id === 'B') historical = last;
   }
   // Duplicate scope membership must not double charge the same immutable evidence.
   await new FusekiPublications(db, repository, 'review').publish('E', last!.digest, null);
   await retention.pin(repository, 'B', 'public-audit');
-  await writeFile(stateFile, JSON.stringify(last), { flag: 'wx' });
+  await writeFile(stateFile, JSON.stringify({ ...last, historical }), { flag: 'wx' });
 } else {
   const saved = JSON.parse(await readFile(stateFile, 'utf8'));
   assert.equal((await publication.resolve()).evidenceDigest, saved.digest);
@@ -127,7 +129,7 @@ if (phase === 'stage') {
     const reader = await GenerationReader.open(db, repository, 'ci');
     try {
       assert.deepEqual((await reader.service().discovery.fact({ snapshotId: 'E', factId: saved.proof.id })).fact, saved.proof);
-      if (phase === 'verify-restored') await checkRestoredClients(endpoint, repository, 'ci', stateFile + '.host.json', saved.contentDigest, saved.proof);
+      if (phase === 'verify-restored') await checkRestoredClients(endpoint, repository, 'ci', stateFile + '.host.json', saved.contentDigest, saved.proof, saved.historical);
     } finally { await reader.close(); }
     console.log('Database reopened with the same current proof, historical protections and logical byte total.');
   } else throw Error('Unknown volume study phase');

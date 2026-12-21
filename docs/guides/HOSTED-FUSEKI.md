@@ -19,6 +19,73 @@ weftlet-mcp --graph-url http://127.0.0.1:4173 --snapshot "$SNAPSHOT_ID" --conten
 
 In the viewer, start in intent, contracts, implementation or evidence. Search by a fragment of a label, ID or source path. Open a relationship and its saved assertion to see its citation and authority. The agent can inspect that same assertion with `graph.fact`. First use of a custom catalog or impact query can load the checked ranking index for the generation into memory. A path query can read reachable topology up to its depth limit before applying the work-page limit. A neighborhood query can read every incident proof at a hub before selecting a page. Measure cold and warm latency and memory for those queries on representative anchors. [Agent setup](AGENTS.md#use-a-self-hosted-snapshot)
 
+## Share one reader across pull requests
+
+Check `weftlet --help` for `--history-readers` before configuring this option.
+Versions through 0.17.2 serve one snapshot per process. New readers also serve
+one pinned graph until the operator explicitly enables history access.
+
+Use one reader for development and CI when **every client may read every retained
+publication in the same repository and publication scope**. This includes older
+evidence and future publications in that scope. Give separate access groups
+separate scopes, credentials and listeners. A snapshot ID is a selector, never
+an access credential.
+
+Keep publisher credentials, graph tokens and private evidence out of jobs that
+run untrusted PR code. Follow the [CI trust boundaries](CI.md) and run the reader
+client in a trusted review job.
+
+1. In a trusted job, choose the exact reviewed commit (PR head or test merge).
+   Generate and validate the snapshot once. Keep its commit, snapshot ID and
+   `contentDigest` together in a trusted job artifact. Verify that the manifest
+   commit matches the intended review before starting agents.
+2. [Publish the export](HOSTED-PUBLICATION.md) to the same repository and
+   scope as the reader. Serialize publication or check the expected revision
+   before each head change. Every successful new publication advances **that
+   scope's head**, including a PR publication. Use a dedicated review scope if
+   the main deployment's head must advance only on main merges.
+3. On the host, select the default snapshot explicitly so a service restart
+   cannot accidentally select the most recently published PR. Enable up to
+   two additional live readers in this example.
+
+   ```sh
+   weftlet hosted serve --settings publisher.json --snapshot "$DEFAULT_SNAPSHOT_ID" \
+     --history-readers 2 --port 4173
+   ```
+
+4. Give each reviewer the same service URL and its own exact pin. This example
+   uses the loopback service or an SSH forward. For HTTPS, use the authenticated
+   proxy settings below. A matching JS client takes the same `snapshotId` and
+   `contentDigest` fields.
+
+   ```sh
+   weftlet-mcp --graph-url http://127.0.0.1:4173 \
+     --snapshot "$REVIEW_SNAPSHOT_ID" --content-digest "$REVIEW_CONTENT_DIGEST"
+   ```
+
+The unqualified viewer stays on the startup snapshot. To inspect a retained
+publication, open a new tab at `http://127.0.0.1:4173/#snapshot=review-id`
+with the actual URL-encoded ID. The viewer requests `/explorer.json?snapshot=review-id`
+and checks the returned identity. Protect proxy logs containing snapshot IDs.
+The existing query endpoint selects the snapshot from `params.snapshotId`.
+Missing, retired or out-of-scope snapshots fail closed. Rerun against a newer
+commit with a new pin and fresh pagination. Hosted reads alone cannot certify
+the working tree.
+
+`--history-readers` accepts 1–8 extra readers. Start small and measure memory
+with representative impact queries. Each warm generation can hold its own
+ranking index. Concurrent requests for the same ID share an opening and lease.
+Idle entries close after one minute or sooner under capacity pressure, starting
+with the least recently used. Active requests keep their reader. HTTP 429 means
+retry the same pin when a slot is available. An idle MCP session does **not**
+protect history from retirement. Arrange retention for the full review window
+and preserve the export for recovery.
+
+No schema migration, reindex or hydration is needed to read an existing
+retained publication. Omit the flag to restore single-snapshot access.
+Automatic PR/commit lookup, publication scheduling and retirement on PR closure
+remain outside this reader. Local file and verified bundle readers are unchanged.
+
 ## Run behind HTTPS
 
 Use a dedicated HTTPS origin. Set `WEFTLET_VIEWER_TOKEN` in the service secret store to a random credential of 32–256 printable ASCII characters without spaces. The browser uses HTTP Basic with username `weftlet` and the credential as its password. MCP uses the same value as a bearer token. Give it only to readers cleared to see all saved evidence for this scope. Configure your TLS proxy to preserve the original Host and Authorization headers, and forward only to the Weftlet HTTP service. Keep the Fuseki update endpoint private.
@@ -27,7 +94,7 @@ Use a dedicated HTTPS origin. Set `WEFTLET_VIEWER_TOKEN` in the service secret s
 weftlet hosted serve --settings publisher.json --public-origin https://graph.example.org --port 4173
 ```
 
-The native service binds to loopback by default. A container behind the proxy can set `--listen-host 0.0.0.0` with the authenticated HTTPS origin. Each process serves one snapshot and one project credential. Use separate services for different access groups.
+The native service binds to loopback by default. A container behind the proxy can set `--listen-host 0.0.0.0` with the authenticated HTTPS origin. Each process uses one project credential and serves one snapshot by default. Use separate services for different access groups.
 
 ## Optional Docker Compose deployment
 

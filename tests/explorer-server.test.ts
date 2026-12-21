@@ -122,3 +122,36 @@ it('requires the credential for every public-origin route and checks the exact h
       JSON.stringify({ method: 'graph.catalog', params: { snapshotId: 'other-project' } }))).toBe(400);
   } finally { await server.close(); await fixture.cleanup(); }
 });
+
+it('validates alternative snapshot reads before admission and never falls back to the default', async () => {
+  const { ReaderCapacityError } = await import('../src/application/reader-pool.js');
+  const fixture = await createExplorerFixtureProject(0);
+  const id = fixture.snapshot.manifest.snapshotId;
+  const service = await createExplorerService(fixture.configPath, id);
+  const selected: string[] = [];
+  const server = await startExplorerServer(service, { port: 0, withSnapshot: async (snapshot, run) => {
+    selected.push(snapshot);
+    if (snapshot === 'busy') throw new ReaderCapacityError('busy');
+    if (snapshot === 'wrong') return run({ ...service, snapshotIdentity: fixture.snapshot.manifest });
+    if (snapshot !== 'older') throw Error('Outside scope');
+    return run({ ...service, snapshotIdentity: { snapshotId: snapshot, commitSha: fixture.snapshot.manifest.commitSha }, metadata: async () => {
+      const metadata = await service.metadata();
+      return { ...metadata, snapshot: { ...metadata.snapshot, snapshotId: snapshot } };
+    } });
+  } });
+  try {
+    const metadata = server.url + '/explorer.json';
+    expect((await fetch(metadata + '?snapshot=older', { headers: { Origin: 'https://untrusted.invalid' } })).status).toBe(403);
+    for (const params of ['?snapshot=', '?snapshot=a&snapshot=b', '?snapshot=a&scope=other', '?snapshot=' + 'x'.repeat(257)])
+      expect((await fetch(metadata + params)).status).toBe(400);
+    const client = createGraphReadClient({ baseUrl: server.url, snapshotId: 'busy' });
+    await expect(client.catalog({ maxNodes: 101 })).rejects.toThrow('HTTP 400');
+    expect(selected).toEqual([]);
+    await expect(client.catalog()).rejects.toThrow('HTTP 429');
+    expect((await fetch(metadata + '?snapshot=wrong')).status).toBe(400);
+    expect((await fetch(metadata + '?snapshot=missing')).status).toBe(400);
+    expect((await (await fetch(metadata + '?snapshot=older')).json()).snapshot.snapshotId).toBe('older');
+    expect((await (await fetch(metadata)).json()).snapshot.snapshotId).toBe(id);
+    expect(selected).toEqual(['busy', 'wrong', 'missing', 'older']);
+  } finally { await server.close(); await fixture.cleanup(); }
+});

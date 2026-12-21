@@ -13,7 +13,7 @@ export async function runHostedPublication(args: readonly string[]): Promise<boo
   const serve = args[1] === 'serve';
   if (!publish && !serve && args[1] !== 'status') throw Error('Use hosted publish, hosted serve or hosted status');
   const required = publish ? ['settings', 'bundle', 'expect-digest', 'expect-head'] : ['settings'];
-  const options = publish ? [...required, 'max-bytes'] : serve ? [...required, 'snapshot', 'port', 'public-origin', 'listen-host', 'source-url-template'] : required;
+  const options = publish ? [...required, 'max-bytes'] : serve ? [...required, 'snapshot', 'history-readers', 'port', 'public-origin', 'listen-host', 'source-url-template'] : required;
   const { values, tokens } = parseArgs({ args: args.slice(2), tokens: true,
     options: Object.fromEntries(options.map(key => [key, { type: 'string' as const }])) });
   if (tokens.length !== Object.keys(values).length || required.some(key => !values[key]))
@@ -26,7 +26,7 @@ export async function runHostedPublication(args: readonly string[]): Promise<boo
     throw Error('Expected private Fuseki endpoint, repository and scope in hosted settings');
   const db = new FusekiDataset(config.endpoint);
   if (serve) {
-    await serveFuseki(db, config.repository, config.scope, { snapshot: values.snapshot, port: values.port,
+    await serveFuseki(db, config.repository, config.scope, { snapshot: values.snapshot, port: values.port, historyReaders: values['history-readers'],
       listenHost: values['listen-host'], origin: values['public-origin'], sourceUrlTemplate: values['source-url-template'] });
     return true;
   }

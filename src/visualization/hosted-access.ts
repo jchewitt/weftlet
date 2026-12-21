@@ -7,7 +7,7 @@ export interface HostedAccess {
   readonly authorized: (request: IncomingMessage) => boolean;
 }
 
-/** The proxy terminates TLS. Backend access is pinned to one origin, credential and snapshot. */
+/** The proxy terminates TLS. Backend access is pinned to one origin and credential. */
 export function createHostedAccess(publicOrigin: string, token: string | undefined): HostedAccess {
   const url = new URL(publicOrigin);
   if (url.protocol !== 'https:' || (publicOrigin !== url.origin && publicOrigin !== url.origin + '/')) {
