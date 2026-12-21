@@ -72,8 +72,7 @@ exact assertion detail, snapshot counts, and a shared revision-aware index for d
 neighborhoods and paths. Both CLI and MCP expose the new queries. The V2 application now provides local HTTP access, intent-first Cytoscape navigation and
 structured diagnostic/assertion drill-down. Public real-browser interaction checks are distinct
 from private consumer acceptance. The portable loader supports complete selected neighborhoods and explicit frontier boundaries.
-Hosted deployment and private acceptance remain subsequent work;
-do not mark V0–V5 complete from query or public browser tests alone.
+Private acceptance of navigation and sustained load remains separate from shipping the hosted reader.
 
 ## Graph library evaluation
 
