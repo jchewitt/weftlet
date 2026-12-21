@@ -4,7 +4,7 @@ The local application starts from snapshot-wide product-intent discovery,
 then queries focused neighborhoods over the full saved snapshot.
 
 ```sh
-weftlet viewer serve --config context-graph.config.json --snapshot <exact-snapshot-id>
+weftlet viewer serve --config context-graph.config.json --snapshot "${SNAPSHOT_ID:?Set the exact snapshot ID}"
 ```
 
 Open the loopback URL printed by the command (default `http://127.0.0.1:4173`; change it with
@@ -115,10 +115,11 @@ The client uses `POST api/v1/query` relative to the service directory and pins e
 
 ## Serve CI evidence from another machine
 
-Bundle serving is available from 0.17.0. Install the same release on your producer and reader host, then use the installed CLI.
+Bundle serving is available from 0.17.0. Set `WEFTLET_VERSION` to the exact release used by your producer. Install that pair on the reader host, then use the installed CLI. To serve multiple snapshots from one URL, use the [shared Fuseki reader](guides/HOSTED-FUSEKI.md#share-one-reader-across-pull-requests) in 0.18.0 or later.
 
 ```sh
-npm install --save-exact @weftlet/toolkit@0.17.2 @weftlet/core@0.17.2
+: "${WEFTLET_VERSION:?Set the exact producer version}"
+npm install --save-exact "@weftlet/toolkit@$WEFTLET_VERSION" "@weftlet/core@$WEFTLET_VERSION"
 npx --no-install weftlet --help
 ```
 

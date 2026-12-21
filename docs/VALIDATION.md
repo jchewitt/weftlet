@@ -1,5 +1,18 @@
 # Validation evidence
 
+## 0.18.0 shared reader release verification
+
+Both npm archives matched the prepared files byte for byte and the SHA-512 values below. Both package tags resolve to `e161ced0b832c90b7e089af3268ea54304e65ac5`. The trusted workflow published the pair, created the GitHub releases and dispatched the documentation update. Website deployment runs separately. [Reader change](https://github.com/jchewitt/weftlet/pull/167) · [Version PR](https://github.com/jchewitt/weftlet/pull/168) · [Release workflow](https://github.com/jchewitt/weftlet/actions/runs/50891846398)
+
+| Package release | Archive bytes | Verified SHA-512 integrity |
+| --- | ---: | --- |
+| [`@weftlet/core@0.18.0`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/core%400.18.0) | 23,017 | `sha512-xMVreSs4xCaKG7Yxzng1wIr2V5me8OpRkHhx8aRVDwxr/NalOcqjw+03IeDBDVSG9Kc8wdauTMWULsIuwMsw9A==` |
+| [`@weftlet/toolkit@0.18.0`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/toolkit%400.18.0) | 1,133,557 | `sha512-d2suCN7wZLP32442eJys77d9dZ/8gXFniVQOfPapjbOHPkmqMW/RNmtAupoFqqMPyC91A1bjw30sMK7ZFy7k6Q==` |
+
+A fresh npm install with exact versions and install scripts disabled on Linux Node 24.19.0 matched both integrities. CLI help, initialization and configuration validation passed. The [release commit qualification](https://github.com/jchewitt/weftlet/actions/runs/50891846591) passed shared reads, low-space refusal and Compose recovery. The [operator guide](guides/HOSTED-FUSEKI.md#check-two-reviews-before-switching-traffic) covers permission boundaries, testing and rollback for a private deployment.
+
+The public recovery fixture used the freshly installed npm CLI and MCP server in place of locally packed archives. After restoring 15,206 public quads on Fuseki 5.6.0, two concurrent MCP clients recovered their respective original assertions from one URL. Chromium opened a selected historical proof. An unknown ID, a retired ID and a request outside the configured scope all failed. This exercise leaves private deployment, real proxy routing and consumer-scale memory use for field testing.
+
 ## 0.17.2 fresh installation release verification
 
 Both npm downloads matched the prepared workflow archives byte for byte and matched the registry SHA-512 values. Both package tags point to `f9c949b89fbf075416e10c0d25598fd42114e3a3`. GitHub completed trusted publication, release records and the downstream documentation dispatch. The website deployment is tracked separately. [Fix](https://github.com/jchewitt/weftlet/pull/163) · [Version PR](https://github.com/jchewitt/weftlet/pull/164) · [Release workflow](https://github.com/jchewitt/weftlet/actions/runs/50122760249)
