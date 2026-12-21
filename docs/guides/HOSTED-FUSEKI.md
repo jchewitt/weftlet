@@ -21,9 +21,8 @@ In the viewer, start in intent, contracts, implementation or evidence. Search by
 
 ## Share one reader across pull requests
 
-Check `weftlet --help` for `--history-readers` before configuring this option.
-Versions through 0.17.2 serve one snapshot per process. New readers also serve
-one pinned graph until the operator explicitly enables history access.
+Starting in 0.18.0, `--history-readers` lets one service answer requests for
+multiple retained snapshots. A reader still serves one pinned graph by default.
 
 Use one reader for development and CI when **every client may read every retained
 publication in the same repository and publication scope**. This includes older
@@ -85,6 +84,26 @@ No schema migration, reindex or hydration is needed to read an existing
 retained publication. Omit the flag to restore single-snapshot access.
 Automatic PR/commit lookup, publication scheduling and retirement on PR closure
 remain outside this reader. Local file and verified bundle readers are unchanged.
+
+### Check two reviews before switching traffic
+
+Choose two retained publications A and B with different snapshot IDs in the
+same scope. Record one distinguishing assertion and its citation from each
+trusted export. Keep the current reader running while testing a second listener.
+
+1. Start the new listener with A as its explicit default and two extra readers.
+   In the [Compose example](../examples/hosted-fuseki/compose.yaml), add
+   `--snapshot`, the ID of A, `--history-readers` and `2` as four separate
+   arguments to the API service command. Keep the authenticated proxy settings.
+2. Run two MCP processes against the same URL with separate ID and digest pairs.
+   Use `graph.fact` to compare each proof and citation with its source. Check the
+   default viewer against A and the selected viewer tab against B.
+3. Replay a bounded `impact.scan` against the matching local snapshot. Compare
+   the ordered assertion IDs. Confirm that B rejects a continuation from A
+   and that an unknown snapshot fails without returning the default graph.
+4. Restart the test listener and repeat both reads. Measure peak memory and
+   cold and warm latency before switching clients. To revert, route traffic
+   to the original reader and pause reviews needing unavailable snapshots.
 
 ## Run behind HTTPS
 
