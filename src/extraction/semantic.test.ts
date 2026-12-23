@@ -79,7 +79,7 @@ describe('SemanticHydrator', () => {
     });
     await expect(
       makeHydrator({ ...item, citation: { startLine: 20, endLine: 20 } }).hydrate(source, context),
-    ).rejects.toThrow('Invalid source citation for docs/capability.md: diagnostic[0] cites 20-20');
+    ).rejects.toThrow('Invalid source citation');
     await expect(
       makeHydrator({ ...item, relatedNodeIds: ['invented:node'] }).hydrate(source, context),
     ).rejects.toThrow('Invalid semantic diagnostic');

@@ -1,3 +1,5 @@
+import type { SemanticRejection, SemanticFailureSubtype } from '../extraction/semantic-rejection.js';
+export type { SemanticRejection, SemanticFailureSubtype } from '../extraction/semantic-rejection.js';
 import { SemanticProviderError } from '../extraction/semantic-process.js';
 import { SemanticPolicyError, type SemanticHydrationPhase } from '../extraction/semantic-diagnostics.js';
 
@@ -14,7 +16,7 @@ export interface SemanticRunProgress {
   readonly remaining: number;
 }
 
-export interface SemanticHydrationFailure {
+export interface SemanticHydrationFailure extends Partial<SemanticRejection> {
   readonly schemaVersion: 1;
   readonly kind: 'semantic-hydration-failure';
   readonly code: SemanticFailureCode;
@@ -53,12 +55,40 @@ export function semanticFailureCategory(code: SemanticFailureCode): SemanticHydr
   return 'provider';
 }
 
+const guidance: Record<SemanticFailureSubtype, string> = {
+  'malformed-json': 'The response could not be decoded as JSON. Check structured output support and possible truncation.',
+  'invalid-envelope': 'The provider returned an incomplete or unsuccessful structured response. Check the CLI protocol version.',
+  'source-size-limit': 'Check the selected document byte count against maxSourceBytes.',
+  'output-size-limit': 'The response exceeded the output byte limit. Check the amount of requested evidence separately from the input budget.',
+  'item-limit': 'A result collection exceeded its item limit. Review the extraction scope before retrying.',
+  'schema-violation': 'Check the response structure against the semantic output contract.',
+  'invalid-assertion': 'Check assertion fields, supported node kinds, predicate and confidence against the semantic contract.',
+  'invalid-citation': 'Citations must use ordered, inclusive, one-based integer lines within the numbered source.',
+  'invalid-repository-node': 'Check repositoryFileNode identity and kind. A validation role does not change a physical file kind.',
+  'invalid-diagnostic': 'Check the diagnostic fields and ensure that related nodes occur in assertions in this output.',
+  'invalid-mapping': 'Check unresolved mappings for nonempty strings within the length limit.',
+};
+
+export function rejectionGuidance(subtype?: SemanticFailureSubtype) {
+  return subtype ? guidance[subtype] : 'Review the semantic output contract locally. The provider supplied no recognized rejection details.';
+}
+
+function describeRejection(report: SemanticHydrationFailure) {
+  if (!report.subtype) return '';
+  const parts: string[] = [report.subtype];
+  for (const key of ['assertionIndex', 'diagnosticIndex', 'mappingIndex', 'relatedNodeIndex', 'field',
+    'observedBytes', 'limitBytes', 'observedItems', 'limitItems'] as const) {
+    if (report[key] !== undefined) parts.push(`${key}=${report[key]}`);
+  }
+  return parts.join(' ') + '. ';
+}
+
 /** Public failure envelope deliberately excludes raw errors, causes and provider output. */
 export class SemanticHydrationError extends Error {
   readonly code: SemanticFailureCode;
   constructor(readonly report: SemanticHydrationFailure) {
     const p = report.progress;
-    super(`Semantic hydration ${report.code}: ${report.sourceId ?? 'between semantic sources'}; phase ${report.phase}; ` +
+    super(`Semantic hydration ${report.code}: ${report.sourceId ?? 'between semantic sources'}; phase ${report.phase}; ` + describeRejection(report) +
       `${report.elapsedScope} elapsed ${report.elapsedMs} ms; configured ${report.timeoutScope} timeout ${report.timeoutMs} ms. ` +
       `${p.completed}/${p.total} completed (${p.extracted} extracted, ${p.reused} reused); ` +
       `${p.remaining} remaining (${p.failed} failed, ${p.cancelled} cancelled, ${p.notStarted} not started).\n` +

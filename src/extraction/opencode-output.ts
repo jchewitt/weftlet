@@ -1,12 +1,14 @@
-import { SemanticProviderError } from './semantic-process.js';
+import { invalidOutput } from './semantic-rejection.js';
 
-function invalid(): never { throw new SemanticProviderError('invalid-output', 'OpenCode did not return one complete successful structured response'); }
+function invalid(subtype: 'malformed-json' | 'invalid-envelope' = 'invalid-envelope'): never {
+  throw invalidOutput(subtype, 'OpenCode did not return one complete successful structured response');
+}
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const partTypes = new Map([['step_start', 'step-start'], ['text', 'text'], ['step_finish', 'step-finish']]);
 
 function parseEvent(line: string) {
   let event: unknown;
-  try { event = JSON.parse(line); } catch { invalid(); }
+  try { event = JSON.parse(line); } catch { invalid('malformed-json'); }
   if (!record(event) || typeof event.sessionID !== 'string' || !event.sessionID || !record(event.part)) invalid();
   const part = event.part;
   if (typeof part.messageID !== 'string' || !part.messageID || part.sessionID !== event.sessionID ||
@@ -43,5 +45,5 @@ export function parseOpenCodeOutput(raw: string): unknown {
     invalid();
   }
   if (!finished || texts.size === 0) invalid();
-  try { return JSON.parse([...texts.values()].join('')); } catch { invalid(); }
+  try { return JSON.parse([...texts.values()].join('')); } catch { invalid('malformed-json'); }
 }

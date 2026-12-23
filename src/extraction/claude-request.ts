@@ -1,3 +1,4 @@
+import { invalidOutput } from './semantic-rejection.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,10 +42,10 @@ export async function runClaudeStructuredRequest(config: ContextGraphConfig['sem
 function parseClaudeResult(raw: string): unknown {
   let result;
   try { result = JSON.parse(raw); }
-  catch { throw new SemanticProviderError('invalid-output', 'Claude output is not a JSON result'); }
+  catch { throw invalidOutput('malformed-json', 'Claude output is not a JSON result'); }
   if (result?.type !== 'result' || result.subtype !== 'success' || result.is_error !== false ||
     result.structured_output === undefined || result.structured_output === null) {
-    throw new SemanticProviderError('invalid-output', 'Claude did not return a successful structured result');
+    throw invalidOutput('invalid-envelope', 'Claude did not return a successful structured result');
   }
   return result.structured_output;
 }

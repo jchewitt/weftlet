@@ -11,56 +11,30 @@ import { runSemanticProcess, SemanticProviderError, type SemanticRunOptions } fr
 export { SemanticProviderError } from "./semantic-process.js";
 export type { SemanticRunOptions } from "./semantic-process.js";
 
-import { graphPredicates } from "@weftlet/core";
-// Calls require indexed syntax/proofs. Keep the prose schema and its cache identity unchanged.
-const predicates = graphPredicates.filter(predicate => predicate !== 'calls');
+import { assertSemanticOutput, checkExtraction, kinds, predicates,
+  type ExtractedAssertion, type SemanticOutput, type SemanticExtractionResult } from './semantic-validation.js';
+export type { ExtractedAssertion, SemanticOutput, SemanticExtractionResult } from './semantic-validation.js';
+export { assertSemanticOutput } from './semantic-validation.js';
+import { checkSemanticBytes, invalidOutput, semanticOutputBytes } from './semantic-rejection.js';
 import type {
   ExtractionContext,
   GraphFact,
   GraphNodeKind,
-  GraphPredicate,
   SemanticArtifact,
   SemanticSource,
-  DiagnosticKind,
   GraphDiagnostic,
 } from "@weftlet/core";
 import type { ContextGraphConfig } from "../configuration/config.js";
 import type { SemanticArtifactStore } from "../storage/storage.js";
 import { sha256, stableJson } from "../infrastructure/util.js";
-import { canonicalizeRepositoryDocumentNode, assertSemanticRepositoryNodes } from './repository-nodes.js';
+import { canonicalizeRepositoryDocumentNode } from './repository-nodes.js';
 import { semanticArtifactKey, semanticArtifactOutputDigest, semanticProviderIdentity } from './semantic-identity.js';
 import { inspectSemanticCache } from './semantic-cache.js';
 import { SemanticPolicyError, type SemanticHydrationPhase } from './semantic-diagnostics.js';
 import {
-  assertSemanticCitation,
   numberedSemanticSource,
   semanticCitationSchema,
 } from "./semantic-citations.js";
-
-export interface ExtractedAssertion {
-  readonly subject: { readonly id: string; readonly kind: GraphNodeKind; readonly label: string };
-  readonly predicate: Exclude<GraphPredicate, 'calls'>;
-  readonly object: { readonly id: string; readonly kind: GraphNodeKind; readonly label: string };
-  readonly citation: { readonly startLine: number; readonly endLine: number };
-  readonly confidence: number;
-}
-
-export interface SemanticOutput {
-  readonly assertions: readonly ExtractedAssertion[];
-  readonly oml: string;
-  readonly unresolvedMappings?: readonly string[];
-  readonly diagnostics?: readonly {
-    readonly kind: Exclude<DiagnosticKind, 'runtimeGaps' | 'drift'>;
-    readonly reason: string;
-    readonly citation: { readonly startLine: number; readonly endLine: number };
-    readonly relatedNodeIds: readonly string[];
-  }[];
-}
-
-export interface SemanticExtractionResult {
-  readonly parsed: SemanticOutput;
-  readonly rawModelOutput: string;
-}
 
 function canonicalizeRepositoryDocuments(output: SemanticOutput): SemanticOutput {
   const ids = new Map<string, string>();
@@ -177,21 +151,6 @@ const spawnSemanticCommand: SemanticCommandRunner = {
   },
 };
 
-const kinds: readonly GraphNodeKind[] = [
-  'Project',
-  'Document',
-  'Capability',
-  'Workflow',
-  'Component',
-  'Contract',
-  'Evidence',
-  'Invariant',
-  'Snapshot',
-  'Provider',
-  'PersistenceModel',
-  'Scope',
-];
-
 export function semanticOutputSchema(lineCount: number): object {
   const node = {
     type: 'object',
@@ -245,39 +204,6 @@ export function semanticOutputSchema(lineCount: number): object {
   };
 }
 
-/** Runtime validation is shared by every provider; schema-constrained output is not trusted blindly. */
-export function assertSemanticOutput(value: unknown, source: SemanticSource): asserts value is SemanticOutput {
-  const record = (item: unknown): item is Record<string, unknown> => typeof item === 'object' && item !== null && !Array.isArray(item);
-  const text = (item: unknown, max = 1000): item is string => typeof item === 'string' && item.trim().length > 0 && item.length <= max;
-  const node = (item: unknown) => record(item) && text(item.id) && text(item.label) && kinds.includes(item.kind as GraphNodeKind);
-  const fail = (message: string): never => { throw new SemanticProviderError('invalid-output', message); };
-  if (!record(value) || !Array.isArray(value.assertions) || value.assertions.length > 1000 || typeof value.oml !== 'string') {
-    fail('Invalid semantic output structure');
-  }
-  const output = value as Record<string, unknown>;
-  const lineCount = source.content.split('\n').length;
-  for (const [index, assertion] of (output.assertions as unknown[]).entries()) {
-    if (!record(assertion) || !node(assertion.subject) || !node(assertion.object) ||
-      !predicates.includes(assertion.predicate as (typeof predicates)[number]) || typeof assertion.confidence !== 'number' ||
-      !Number.isFinite(assertion.confidence) || assertion.confidence < 0 || assertion.confidence > 1 || !record(assertion.citation)) {
-      fail('Invalid semantic assertion');
-    }
-    assertSemanticCitation((assertion as ExtractedAssertion).citation, source.path, lineCount, `assertion[${index}]`);
-    assertSemanticRepositoryNodes(assertion as ExtractedAssertion, index);
-  }
-  if (output.diagnostics !== undefined) {
-    if (!Array.isArray(output.diagnostics) || output.diagnostics.length > 1000) fail('Invalid semantic diagnostics');
-    for (const [index, item] of (output.diagnostics as unknown[]).entries()) {
-      if (!record(item) || !['missingIntent', 'ambiguousIntent', 'implementationGaps'].includes(String(item.kind)) ||
-        !text(item.reason) || !record(item.citation) || !Array.isArray(item.relatedNodeIds) ||
-        item.relatedNodeIds.length > 1000 || !item.relatedNodeIds.every((id) => text(id))) fail('Invalid semantic diagnostic');
-      assertSemanticCitation((item as { citation: ExtractedAssertion['citation'] }).citation, source.path, lineCount, `diagnostic[${index}]`);
-    }
-  }
-  if (output.unresolvedMappings !== undefined && (!Array.isArray(output.unresolvedMappings) ||
-    output.unresolvedMappings.length > 1000 || !output.unresolvedMappings.every((item) => text(item)))) fail('Invalid unresolved mappings');
-}
-
 export class CodexCliSemanticExtractor implements SemanticExtractor {
   readonly identity: string;
 
@@ -295,9 +221,7 @@ export class CodexCliSemanticExtractor implements SemanticExtractor {
     options: SemanticRunOptions = {},
   ): Promise<SemanticExtractionResult> {
     options.signal?.throwIfAborted();
-    if (Buffer.byteLength(source.content) > (this.config.maxSourceBytes ?? 65_536)) {
-      throw new SemanticProviderError('invalid-output', 'Semantic source exceeds configured byte budget');
-    }
+    checkSemanticBytes('source', Buffer.byteLength(source.content), this.config.maxSourceBytes ?? 65_536);
     const command = 'codex';
     const environment = await prepareCodexAuthentication(this.config.auth, process.env, command, options, this.loginProbe);
     const runRoot = await mkdtemp(join(tmpdir(), 'context-graph-codex-'));
@@ -342,13 +266,11 @@ export class CodexCliSemanticExtractor implements SemanticExtractor {
           if (!(error instanceof SemanticProviderError) || !error.retryable || attempt >= retries || options.signal?.aborted) throw error;
         }
       }
-      if ((await stat(outputPath)).size > 2 * 1024 * 1024) {
-        throw new SemanticProviderError('invalid-output', 'Semantic output exceeds 2 MiB');
-      }
+      checkSemanticBytes('output', (await stat(outputPath)).size, semanticOutputBytes);
       const rawModelOutput = await readFile(outputPath, 'utf8');
       let parsed: unknown;
       try { parsed = JSON.parse(rawModelOutput); }
-      catch { throw new SemanticProviderError('invalid-output', 'Semantic output is not valid JSON'); }
+      catch { throw invalidOutput('malformed-json', 'Semantic output is not valid JSON'); }
       assertSemanticOutput(parsed, source);
       return { parsed, rawModelOutput };
     } finally {
@@ -402,14 +324,10 @@ export class SemanticHydrator {
       { signal: options.signal, timeoutMs: options.timeoutMs });
     checkpoint();
     options.onPhase?.('semantic-validate');
-    assertSemanticOutput(extraction.parsed, source);
-    if (typeof extraction.rawModelOutput !== 'string' || Buffer.byteLength(extraction.rawModelOutput) > 2 * 1024 * 1024) {
-      throw new SemanticProviderError('invalid-output', 'Invalid or oversized raw semantic output');
-    }
+    checkExtraction(extraction, source);
     const output = canonicalizeRepositoryDocuments(extraction.parsed);
     const lineCount = source.content.split('\n').length;
-    const facts: Omit<GraphFact, 'snapshotId'>[] = output.assertions.map((assertion, index) => {
-      assertSemanticCitation(assertion.citation, source.path, lineCount, `assertion[${index}]`);
+    const facts: Omit<GraphFact, 'snapshotId'>[] = output.assertions.map((assertion) => {
       if (assertion.confidence < this.config.minimumConfidence) {
         throw new SemanticPolicyError('low-confidence', `Low-confidence semantic assertion for ${source.path}`);
       }
@@ -432,15 +350,9 @@ export class SemanticHydrator {
     });
     const nodeIds = new Set(facts.flatMap((fact) => [fact.subject.id, fact.object.id]));
     const diagnostics: GraphDiagnostic[] = (output.diagnostics ?? []).map((item, index) => {
-      assertSemanticCitation(item.citation, source.path, lineCount, `diagnostic[${index}]`);
-      if (
-        !['missingIntent', 'ambiguousIntent', 'implementationGaps'].includes(item.kind) ||
-        typeof item.reason !== 'string' ||
-        !item.reason.trim() ||
-        item.reason.length > 1000 ||
-        item.relatedNodeIds.some((id) => !nodeIds.has(id))
-      )
-        throw new Error(`Invalid semantic diagnostic for ${source.path}`);
+      const relatedNodeIndex = item.relatedNodeIds.findIndex(id => !nodeIds.has(id));
+      if (relatedNodeIndex !== -1) throw invalidOutput('invalid-diagnostic', 'Invalid semantic diagnostic reference',
+        { diagnosticIndex: index, field: 'relatedNodeIds', relatedNodeIndex });
       const provenance = [
         {
           path: source.path,

@@ -81,6 +81,9 @@ importers:
       '@typescript-eslint/parser':
         specifier: 8.72.0
         version: 8.72.0(eslint@10.13.0)(typescript@5.5.4)
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       dependency-cruiser:
         specifier: 18.7.0
         version: 18.7.0

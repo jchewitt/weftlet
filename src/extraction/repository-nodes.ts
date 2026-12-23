@@ -1,6 +1,6 @@
 import { repositoryFileNode, type GraphNode } from '@weftlet/core';
 import { sha256 } from '../infrastructure/util.js';
-import { SemanticProviderError } from './semantic-process.js';
+import { invalidOutput } from './semantic-rejection.js';
 export { repositoryFileNode } from '@weftlet/core';
 
 /** Internal cache contract: changing this policy must also change snapshot assembly identity. */
@@ -26,9 +26,10 @@ export function assertSemanticRepositoryNodes(assertion: { subject: GraphNode; o
   for (const side of ['subject', 'object'] as const) {
     const node = assertion[side];
     if (!isCanonicalRepositoryNode(canonicalizeRepositoryDocumentNode(node))) {
-      throw new SemanticProviderError('invalid-output',
+      throw invalidOutput('invalid-repository-node',
         `Invalid canonical repository-file identity at assertion[${index}].${side} (node ${sha256(node.id).slice(0, 16)}). ` +
-        'Use the repositoryFileNode ID/kind policy; a relationship role does not override physical-file kind. No assertion was rewritten.');
+        'Use the repositoryFileNode ID/kind policy; a relationship role does not override physical-file kind. No assertion was rewritten.',
+        { assertionIndex: index, field: node.id === 'component:file:' || node.id === 'document:' ? `${side}.id` : `${side}.kind` });
     }
   }
 }

@@ -1,8 +1,9 @@
+import { semanticRejection, type SemanticRejection } from '../extraction/semantic-rejection.js';
 import type { ExtractionContext, SemanticSource } from '@weftlet/core';
 import type { ContextGraphConfig } from '../configuration/config.js';
 import type { SemanticHydrator } from '../extraction/semantic.js';
 import { semanticSourceId, type SemanticHydrationPhase } from '../extraction/semantic-diagnostics.js';
-import { SemanticHydrationError, semanticFailureCategory, semanticFailureCode,
+import { SemanticHydrationError, rejectionGuidance, semanticFailureCategory, semanticFailureCode,
   type SemanticHydrationFailure } from './hydration-failure.js';
 
 export interface HydrationProgressEvent {
@@ -58,7 +59,8 @@ export async function hydrateSemanticSources(options: {
   let started = 0;
   let failed = 0;
   let cancelled = 0;
-  let firstFailure: Pick<SemanticHydrationFailure, 'code' | 'sourceId' | 'phase' | 'elapsedMs' | 'elapsedScope'> | undefined;
+  let firstFailure: (Pick<SemanticHydrationFailure, 'code' | 'sourceId' | 'phase' | 'elapsedMs' | 'elapsedScope'>
+    & Partial<SemanticRejection>) | undefined;
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, ...(options.signal ? [options.signal] : [])]);
   const hydrated = await concurrentMap(sources, config.concurrency, async (source) => {
@@ -77,7 +79,8 @@ export async function hydrateSemanticSources(options: {
       const code = semanticFailureCode(error, phase, signal);
       if (code === 'cancelled') cancelled += 1;
       else failed += 1;
-      firstFailure ??= { code, sourceId, phase, elapsedScope: 'source', elapsedMs: Math.round(performance.now() - sourceStarted) };
+      firstFailure ??= { code, sourceId, phase, elapsedScope: 'source', elapsedMs: Math.round(performance.now() - sourceStarted),
+        ...(code === 'invalid-output' ? semanticRejection(error) : undefined) };
       controller.abort();
       throw error;
     }
@@ -107,7 +110,7 @@ export async function hydrateSemanticSources(options: {
     );
     else if (firstFailure.code === 'unavailable') recovery.push('Run doctor with the same configuration to check provider installation and authentication.');
     else if (firstFailure.code === 'cache-failure') recovery.push('Inspect cache integrity and permissions. Corrupt or conflicting complete artifacts are retained and must be repaired explicitly; a timeout change cannot repair them.');
-    else if (firstFailure.code === 'invalid-output') recovery.push('Review source coverage and extraction policy locally; invalid output is an extraction gap, not an approved rule or a passing validation.');
+    else if (firstFailure.code === 'invalid-output') recovery.push(rejectionGuidance(firstFailure.subtype));
     else if (firstFailure.code === 'unresolved' || firstFailure.code === 'low-confidence') recovery.push('Review cited sources and configured confidence/unresolved policy locally. Required evidence needs review; a policy rejection is not approved intent or a passing validation.');
     else if (firstFailure.code === 'exit' || firstFailure.code === 'provider-failure') recovery.push('Check provider readiness locally. Private provider messages are omitted; this failure is not proof of a timeout.');
     recovery.push(forceRevision

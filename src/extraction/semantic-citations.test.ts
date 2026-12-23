@@ -16,7 +16,7 @@ describe('semantic source citations', () => {
   it('accepts exact first/last inclusive boundaries without changing them', () => {
     const citation = { startLine: 1, endLine: 737 };
     expect(() =>
-      assertSemanticCitation(citation, 'docs/owner.md', 737, 'assertion[0]'),
+      assertSemanticCitation(citation, 737, { assertionIndex: 0 }),
     ).not.toThrow();
     expect(citation).toEqual({ startLine: 1, endLine: 737 });
   });
@@ -30,8 +30,6 @@ describe('semantic source citations', () => {
     { startLine: NaN, endLine: 2 },
     { startLine: 1, endLine: Infinity },
   ])('rejects rather than repairs invalid range %j', (citation) => {
-    expect(() => assertSemanticCitation(citation, 'docs/owner.md', 737, 'assertion[4]')).toThrow(
-      `Invalid source citation for docs/owner.md: assertion[4] cites ${citation.startLine}-${citation.endLine}; expected integer lines 1-737 with startLine <= endLine`,
-    );
+    expect(() => assertSemanticCitation(citation, 737, { assertionIndex: 4 })).toThrow('Invalid source citation');
   });
 });

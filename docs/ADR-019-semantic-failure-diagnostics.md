@@ -47,6 +47,24 @@ retain their existing interfaces. SIGINT listeners are removed on both success a
 The saved-evidence MCP interface still performs no hydration and writes only protocol messages
 to stdout. Trusted module code must itself avoid logging private inputs; this is not a sandbox.
 
+## Rejection details
+
+The v1 envelope carries optional [semantic rejection details](PROVIDERS.md#diagnose-rejected-output).
+A validator records a fixed subtype and stage with allowlisted fields and
+nonnegative integer counts or indexes. Only errors issued by these validators
+have this metadata. The scheduler takes it from the initiating error before
+cancelling siblings. It never parses exception text or accepts arbitrary
+provider-supplied fields. A citation range error has the same extraction-gap
+classification whether detected inside the provider or during assembly.
+
+Keep the model prompt, generation schema, artifact key and retry policy stable.
+The generation schema constrains individual line numbers and enumerates node
+kinds. The ordered span, physical-file policy, nonblank text and collection
+bounds still require runtime checks. Modules may omit diagnostics and supply
+unresolved mappings under the existing module contract. A schema-valid result
+can fail a runtime check. Reclassifying or deleting an assertion to make it pass
+would hide the lost evidence.
+
 ## Source correlation and timeout meaning
 
 A domain-separated SHA-256 of repository ID and stable semantic ID gives each source an opaque

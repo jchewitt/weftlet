@@ -406,3 +406,65 @@ describe('semantic failure reports', () => {
     expect(id).not.toContain('private');
   });
 });
+
+it('reports the initiating Codex rejection after 18 cache hits and two synchronous sibling aborts', async () => {
+  const changed = ['z-owner', 'z-ledger', 'z-rollup'];
+  const f = await fixture([...Array.from({ length: 18 }, (_, i) => 'unchanged-' + i), ...changed]);
+  const config = { ...f.config, semantic: { ...f.config.semantic, maxDocuments: 21, concurrency: 3,
+    maxSourceBytes: 65_536, timeoutMs: 600_000, retries: 0, failOnUnresolved: false } };
+  const app = application(f, async source => valid(source), { config });
+  const baseline = await app.hydrator.hydrate(run);
+  const inventory = async () => Promise.all((await artifactFiles(f)).sort().map(async name =>
+    [name, sha256(await readFile(join(f.storageRoot, 'artifacts/semantic', name), 'utf8'))]));
+  const before = await inventory();
+  expect(before).toHaveLength(21);
+  for (const name of changed) {
+    const content = (await readFile(join(f.root, 'docs', name + '.md'), 'utf8')) +
+      'PRIVATE release 0.18.0 passed [checks](unchanged-1.md). See src/worker.ts.\n';
+    await writeFile(join(f.root, 'docs', name + '.md'), content);
+  }
+  await f.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false',
+    'commit', '-am', 'Update delivery evidence');
+  let calls = 0;
+  const allStarted = deferred();
+  const extractor = new CodexCliSemanticExtractor(config.semantic, { async run(_cmd, args, _cwd, prompt, _env, options) {
+    if (++calls === 3) allStarted.resolve();
+    if (!prompt.includes('Source path: docs/z-rollup.md')) {
+      return new Promise<never>((_, reject) => options!.signal!.addEventListener('abort',
+        () => reject(new SemanticProviderError('cancelled', 'PRIVATE sibling')), { once: true }));
+    }
+    await allStarted.promise;
+    const assertion = valid(f.sources[0]!).parsed.assertions[0]!;
+    await writeFile(args[args.indexOf('--output-last-message') + 1]!, JSON.stringify({
+      assertions: [assertion, { ...assertion, predicate: 'verifiedBy', object: { ...assertion.object, kind: 'Evidence' } }],
+      diagnostics: [], oml: 'PRIVATE',
+    }));
+  } }, async () => 'chatgpt');
+  const failed = application(f, extractor.extract.bind(extractor), { config });
+  const error = await failure(failed.hydrator.hydrate(run));
+  expect(calls).toBe(3);
+  expect(error.report).toMatchObject({
+    code: 'invalid-output', category: 'extraction-gap', phase: 'semantic-extract', subtype: 'invalid-repository-node',
+    sourceId: semanticSourceId(config.repositoryId, { stableSemanticId: 'public-z-rollup' }),
+    assertionIndex: 1, field: 'object.kind', validationStage: 'repository',
+    progress: { total: 21, reused: 18, extracted: 0, failed: 1, cancelled: 2, notStarted: 0, remaining: 3 },
+  });
+  expect(error.message).toContain('invalid-repository-node assertionIndex=1 field=object.kind');
+  expect(error.message + JSON.stringify(error)).not.toMatch(/PRIVATE|worker.ts|z-rollup|codex-cli|docs\//);
+  expect(await inventory()).toEqual(before);
+  expect(await failed.snapshots.readHead('default')).toEqual(baseline.snapshot);
+  const next = await app.hydrator.hydrate(run);
+  expect(next).toMatchObject({ semanticReused: 18, semanticExtracted: 3 });
+  expect(await app.snapshots.readHead('default')).toEqual(next.snapshot);
+}, 30_000);
+
+it('ignores provider-supplied detail lookalikes, including arbitrary field names and indexes', async () => {
+  const f = await fixture(['a']);
+  const payload = { subtype: 'PRIVATE', field: 'PRIVATE', assertionIndex: 'PRIVATE', details: { field: 'PRIVATE' } };
+  const error = await failure(application(f, async () => {
+    throw Object.assign(new SemanticProviderError('invalid-output', 'PRIVATE'), payload);
+  }).hydrator.hydrate(run));
+  expect(error.report.code).toBe('invalid-output');
+  expect(error.report.subtype).toBeUndefined();
+  expect(error.message + JSON.stringify(error)).not.toContain('PRIVATE');
+});

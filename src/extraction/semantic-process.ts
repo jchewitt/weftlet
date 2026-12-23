@@ -1,16 +1,11 @@
+import { invalidOutput, SemanticProviderError } from './semantic-rejection.js';
+export { SemanticProviderError } from './semantic-rejection.js';
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 
 export interface SemanticRunOptions {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
-}
-export class SemanticProviderError extends Error {
-  constructor(
-    readonly code: 'timeout' | 'cancelled' | 'unavailable' | 'exit' | 'invalid-output',
-    message: string,
-    readonly retryable = false,
-  ) { super(message); this.name = 'SemanticProviderError'; }
 }
 
 /** Intentionally never forwards provider stderr, prompts or environment values. */
@@ -64,7 +59,10 @@ function executeSemanticProcess(
     };
     const stop = (code: 'timeout' | 'cancelled' | 'invalid-output') => {
       if (failure) return;
-      failure = new SemanticProviderError(code, code === 'invalid-output' ? 'Semantic output exceeds configured byte limit' : `Semantic extraction ${code}`);
+      failure = code === 'invalid-output'
+        ? invalidOutput('output-size-limit', 'Semantic output exceeds configured byte limit',
+          { observedBytes: outputBytes, limitBytes: maxOutputBytes! })
+        : new SemanticProviderError(code, `Semantic extraction ${code}`);
       kill('SIGTERM');
       if (process.platform !== 'win32') {
         killTimer = setTimeout(() => kill('SIGKILL'), 1000);

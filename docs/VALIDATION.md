@@ -4336,3 +4336,25 @@ passed these public-fixture checks during development.
 The setting grants access to all retained publications in one configured scope.
 Only trusted jobs should receive this access. CI supplies exact snapshot IDs and
 digests and manages retention for its review window.
+
+## Semantic extraction rejection diagnostics
+
+Base `80b894c`. The 0.17.2 and 0.18.0 npm archives passed SHA-512 verification.
+All 20 compiled JavaScript files in core and the 59 toolkit JavaScript files
+compared across extraction, semantic scheduling, hydration failure reporting
+and the graph read client were identical. The local semantic stage runs before
+hosted publication. Older generic errors cannot identify the failed check.
+
+A deterministic public fixture hydrated 21 committed documents, updated three
+and injected a schema-valid file-kind mismatch through the Codex output file.
+With concurrency three and zero retries, the report identified the failing
+assertion and field, with 18 reused artifacts, one failure and two cancellations.
+The prior head remained queryable and all original semantic artifact bytes were
+unchanged. A corrected response completed three extractions with 18 cache hits.
+
+Independent JSON Schema validation also accepted reversed in-range citations,
+whitespace labels and oversized IDs which the runtime rejected. CLI tests checked
+summary and JSON stderr, withheld private values and verified prior snapshot
+preservation. These public fixtures reproduce possible rejection paths. The
+original private response was unavailable. No live model or private hydration
+was run. [Diagnostic guide](PROVIDERS.md#diagnose-rejected-output)

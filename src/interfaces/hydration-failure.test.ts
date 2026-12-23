@@ -29,7 +29,7 @@ afterEach(async () => {
   await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-async function fixture(mode: 'timeout' | 'error') {
+async function fixture(mode: 'timeout' | 'error' | 'invalid') {
   const root = await mkdtemp(join(tmpdir(), 'weftlet-failure-cli-'));
   temporaryRoots.push(root);
   await mkdir(join(root, 'docs'), { recursive: true });
@@ -45,7 +45,9 @@ async function fixture(mode: 'timeout' | 'error') {
       async extract(source) {
         await appendFile(new URL('./calls.txt', import.meta.url), source.path + '\\n');
         if (source.path === 'docs/b.md') {
-          ${mode === 'timeout' ? 'return new Promise(() => {});' :
+          ${mode === 'invalid' ? `return { rawModelOutput: source.content, parsed: { assertions: [], oml: '',
+            diagnostics: [{ kind: 'missingIntent', reason: source.content, citation: { startLine: 1, endLine: 1 },
+              relatedNodeIds: [process.env.WEFTLET_TEST_SECRET] }] } };` : mode === 'timeout' ? 'return new Promise(() => {});' :
             `throw new Error(${JSON.stringify(privateError)} + ' ' + source.path + ' ' + source.content + ' ' + process.env.WEFTLET_TEST_SECRET);`}
         }
         return { parsed: { assertions: [], diagnostics: [], oml: '' }, rawModelOutput: '{}' };
@@ -157,6 +159,21 @@ describe('semantic hydration failure CLI', () => {
       .toEqual(['docs/a.md', 'docs/b.md', 'docs/b.md']);
     await assertPreserved();
   }, 100_000);
+
+  it('reports only allowlisted diagnostic details in JSON and human summaries', async () => {
+    const { root, run, assertPreserved } = await fixture('invalid');
+    const result = await failure(run('hydrate', '--json', '--quiet'));
+    expect(result.stdout).toBe('');
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stderr)).toMatchObject({ code: 'invalid-output', category: 'extraction-gap',
+      phase: 'semantic-validate', subtype: 'invalid-diagnostic', validationStage: 'diagnostic',
+      diagnosticIndex: 0, relatedNodeIndex: 0, field: 'relatedNodeIds' });
+    assertSafe(result.stderr, root);
+    const summary = await failure(run('hydrate', '--quiet'));
+    expect(summary.stderr).toContain('invalid-diagnostic diagnosticIndex=0 relatedNodeIndex=0 field=relatedNodeIds');
+    assertSafe(summary.stderr, root);
+    await assertPreserved();
+  }, 50_000);
 
   it('sanitizes arbitrary provider exceptions without labeling them as timeouts', async () => {
     const { root, run, assertPreserved } = await fixture('error');

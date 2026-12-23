@@ -199,11 +199,11 @@ snapshot. Progress shows phase and counts on stderr, with no document text or pa
 
 Starting with 0.4.0, T04 adds opaque source IDs, source elapsed times and structured semantic
 failure reports. With that version or newer installed, retain the same committed ref and any
-agent scope options as the failed run:
+agent scope options as the failed run. Set `COMMIT` to its exact Git SHA.
 
 ```sh
-pnpm exec weftlet hydrate --config /path/to/project/context-graph.config.json --ref <commit> --plan --json
-pnpm exec weftlet hydrate --config /path/to/project/context-graph.config.json --ref <commit> --json --quiet
+pnpm exec weftlet hydrate --config /path/to/project/context-graph.config.json --ref "$COMMIT" --plan --json
+pnpm exec weftlet hydrate --config /path/to/project/context-graph.config.json --ref "$COMMIT" --json --quiet
 ```
 
 The first command makes no model calls and maps each `sourceId` to its local document path. Review
@@ -218,6 +218,54 @@ before workers settled. `remaining` includes failed, cancelled and not-started s
 preview for future extraction estimates. Cancellation between sources has no failed `sourceId`.
 Source elapsed time includes cache checks and retries and may exceed the per-attempt limit;
 module timeout includes import/factory/extraction. No defaults or retry rules change.
+
+### Diagnose rejected output
+
+The local producer emits this report before publication. Check its installed
+toolkit version separately from the hosted reader. Versions through 0.18.0
+lack subtype details. Upgrading only a reader cannot change extraction errors.
+
+For a recognized `invalid-output` rejection, look for `subtype` and
+`validationStage` alongside the original `phase` and opaque `sourceId`.
+Here is an illustrative excerpt for a second assertion with a physical file
+kind that conflicts with its path.
+
+```json
+{
+  "code": "invalid-output",
+  "category": "extraction-gap",
+  "phase": "semantic-extract",
+  "subtype": "invalid-repository-node",
+  "validationStage": "repository",
+  "assertionIndex": 1,
+  "field": "object.kind"
+}
+```
+
+| Subtype | What to check locally |
+| --- | --- |
+| `malformed-json`, `invalid-envelope` | JSON decoding or an incomplete or unsuccessful provider protocol response. Check structured output support. |
+| `schema-violation` | Required top-level structure or the module's raw output type. |
+| `invalid-assertion` | Subject, object, predicate or confidence. Node IDs and labels must be nonblank and at most 1,000 UTF-16 code units. |
+| `invalid-citation` | Integer source lines, inclusive and one-based, with the end at or after the start. |
+| `invalid-repository-node` | Use `repositoryFileNode` for physical files. A verification script can be a Component, a test can be Evidence, and a Markdown report is a Document. A relationship role never determines file kind. |
+| `invalid-diagnostic` | Diagnostic kind, reason, or related node IDs. Each ID must occur in the assertions after document normalization. |
+| `invalid-mapping` | The optional unresolved mapping list must contain nonblank strings of at most 1,000 UTF-16 code units. |
+| `source-size-limit`, `output-size-limit`, `item-limit` | Compare `observedBytes` with `limitBytes` or `observedItems` with `limitItems`. A stopped stream reports bytes seen through the first overflow. The 2 MiB response limit is independent of the input document budget. |
+
+The optional `assertionIndex`, `diagnosticIndex`, `relatedNodeIndex` and
+`mappingIndex` are zero-based positions in the response. They are separate
+from source line numbers. A provider exception with no recognized detail keeps
+its generic code. Do not infer a cause from elapsed time or sibling cancellations.
+
+A model can satisfy the generation schema and still fail validation. For example,
+two individually valid line numbers can be reversed. The toolkit checks their
+order, file identities and diagnostic relationships locally. Preserve the source
+and prior snapshot. Map the ID with the no-model preview before deciding whether
+to rerun. Invalid output is never retried automatically. Keep source paths,
+artifact contents and raw provider output private.
+
+### Resume after a failed run
 
 For a timeout, review `semantic.timeoutMs` and preview again before retrying without
 `--force-semantic`. Completed forced revisions remain stored but are not automatically reused by

@@ -120,6 +120,7 @@
     "@types/n3": "1.26.1",
     "@types/node": "20.19.11",
     "@typescript-eslint/parser": "8.72.0",
+    "ajv": "8.20.0",
     "dependency-cruiser": "18.7.0",
     "esbuild": "0.28.2",
     "eslint": "10.13.0",

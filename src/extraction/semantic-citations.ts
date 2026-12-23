@@ -1,3 +1,7 @@
+// Modified for sanitized validation diagnostics. See docs/extraction-manifest.json.
+// Modified for standalone extraction; see docs/extraction-manifest.json.
+import { invalidOutput } from './semantic-rejection.js';
+
 /** Display line numbers without changing the source bytes used for provenance. */
 export function numberedSemanticSource(content: string): string {
   return content
@@ -19,20 +23,15 @@ export function semanticCitationSchema(lineCount: number): object {
 }
 
 export function assertSemanticCitation(
-  citation: { readonly startLine: number; readonly endLine: number },
-  path: string,
+  value: unknown,
   lineCount: number,
-  location: string,
+  location: { assertionIndex: number } | { diagnosticIndex: number },
 ): void {
-  if (
-    !Number.isInteger(citation.startLine) ||
-    !Number.isInteger(citation.endLine) ||
-    citation.startLine < 1 ||
-    citation.endLine < citation.startLine ||
-    citation.endLine > lineCount
-  ) {
-    throw new Error(
-      `Invalid source citation for ${path}: ${location} cites ${citation.startLine}-${citation.endLine}; expected integer lines 1-${lineCount} with startLine <= endLine`,
-    );
-  }
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw invalidOutput('invalid-citation', 'Invalid semantic citation', { ...location, field: 'citation' });
+  const { startLine, endLine } = value as { startLine?: unknown; endLine?: unknown };
+  if (typeof startLine !== 'number' || !Number.isInteger(startLine) || startLine < 1 || startLine > lineCount)
+    throw invalidOutput('invalid-citation', 'Invalid source citation', { ...location, field: 'citation.startLine' });
+  if (typeof endLine !== 'number' || !Number.isInteger(endLine) || endLine < startLine || endLine > lineCount)
+    throw invalidOutput('invalid-citation', 'Invalid source citation', { ...location, field: 'citation.endLine' });
 }
