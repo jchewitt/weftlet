@@ -45,7 +45,8 @@ export class SnapshotChecks {
     if (this.configurationDigest && snapshot.manifest.configurationDigest !== this.configurationDigest) {
       throw new Error('Snapshot configuration differs from current configuration; refresh required');
     }
-    const incompatible = incompatibleSnapshotExtractors(snapshot.manifest.extractorVersions, this.expectedExtractors);
+    const incompatible = incompatibleSnapshotExtractors(snapshot.manifest.extractorVersions, this.expectedExtractors,
+      snapshot.manifest.documentSelection?.semanticPaths ?? snapshot.manifest.scope);
     if (incompatible.length) {
       throw new Error(`Snapshot extraction versions require refresh (${incompatible.join(', ')}). Historical evidence remains queryable; hydrate with the current toolkit before final validation.`);
     }

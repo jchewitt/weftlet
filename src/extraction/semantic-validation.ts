@@ -1,6 +1,7 @@
 // Runtime checks extracted from semantic.ts. See docs/extraction-manifest.json.
 import { graphPredicates, type DiagnosticKind, type GraphNodeKind, type GraphPredicate, type SemanticSource } from '@weftlet/core';
-import { assertSemanticRepositoryNodes } from './repository-nodes.js';
+import { isSemanticKind } from './semantic-kinds.js';
+import { assertSemanticRepositoryNodes, resolveGeneratedNode } from './repository-nodes.js';
 import { checkSemanticBytes, invalidOutput, semanticOutputBytes } from './semantic-rejection.js';
 import { assertSemanticCitation } from './semantic-citations.js';
 
@@ -31,11 +32,6 @@ export interface SemanticExtractionResult {
 
 // Calls and code symbols require indexed evidence. Preserve the schema and cache contract.
 export const predicates = graphPredicates.filter(predicate => predicate !== 'calls');
-export const kinds: readonly GraphNodeKind[] = [
-  'Project', 'Document', 'Capability', 'Workflow', 'Component', 'Contract', 'Evidence',
-  'Invariant', 'Snapshot', 'Provider', 'PersistenceModel', 'Scope',
-];
-
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.length <= 1000;
@@ -54,7 +50,7 @@ function checkNode(node: unknown, side: 'subject' | 'object', assertionIndex: nu
   if (!record(node) || hasExtraKeys(node, ['id', 'kind', 'label']))
     throw invalidOutput('invalid-assertion', 'Invalid semantic assertion', { assertionIndex, field: side });
   for (const key of ['id', 'label', 'kind'] as const) {
-    if (key === 'kind' ? !kinds.includes(node.kind as GraphNodeKind) : !text(node[key])) {
+    if (key === 'kind' ? !isSemanticKind(node.kind) : !text(node[key])) {
       throw invalidOutput('invalid-assertion', 'Invalid semantic assertion', { assertionIndex, field: `${side}.${key}` });
     }
   }
@@ -113,6 +109,22 @@ export function assertSemanticOutput(value: unknown, source: SemanticSource): as
       if (!text(item)) throw invalidOutput('invalid-mapping', 'Invalid unresolved mappings', { field: 'unresolvedMappings', mappingIndex });
     }
   }
+}
+
+// Resolve only an explicit wire marker. Preserve the original response for the
+// artifact and run the full structural and semantic checks on the result.
+export function decodeGeneratedOutput(value: unknown, source: SemanticSource): SemanticOutput {
+  if (record(value) && Array.isArray(value.assertions)) {
+    checkCount(value.assertions, 'assertions');
+    const assertions = value.assertions.map((item, index) => {
+      if (!record(item)) return item;
+      return { ...item, subject: resolveGeneratedNode(item.subject, 'subject', index),
+        object: resolveGeneratedNode(item.object, 'object', index) };
+    });
+    value = { ...value, assertions };
+  }
+  assertGeneratedOutput(value, source);
+  return value;
 }
 
 // Built-in CLI responses follow the closed generation schema. The module

@@ -34,7 +34,7 @@ afterEach(async () => {
 const legacyRoot = (root: string, config: ContextGraphConfig) => join(cacheHome.path,
   '.cache', 'context-graph', sha256(stableJson({ config, checkout: resolve(root) })).slice(0, 20));
 const codexIdentity = (config: ContextGraphConfig) =>
-  `codex-cli:${config.semantic.model}:${config.semantic.reasoningEffort}:${config.semantic.promptVersion}:contract-v3`;
+  `codex-cli:${config.semantic.model}:${config.semantic.reasoningEffort}:${config.semantic.promptVersion}:contract-v4`;
 const legacyKey = (config: ContextGraphConfig, source: SemanticSource) => sha256(stableJson({
   stableSemanticId: source.stableSemanticId, sourceDigest: source.digest,
   promptVersion: config.semantic.promptVersion, extractorVersion: config.semantic.extractorVersion,

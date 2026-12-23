@@ -1,3 +1,4 @@
+import { requiredSnapshotExtractorVersions } from '../src/application/extraction-identity.js';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -355,7 +356,7 @@ describe('operational-setting semantic artifact reuse', () => {
     const f = await fixture();
     const source = f.sources[0]!;
     const semantic = f.config.semantic;
-    const identity = `codex-cli:${semantic.model}:${semantic.reasoningEffort}:${semantic.promptVersion}:contract-v3`;
+    const identity = `codex-cli:${semantic.model}:${semantic.reasoningEffort}:${semantic.promptVersion}:contract-v4`;
     const keyFields = { stableSemanticId: source.stableSemanticId, sourceDigest: source.digest,
       promptVersion: semantic.promptVersion, extractorVersion: semantic.extractorVersion, modelIdentity: identity,
       adapterVersion: semantic.adapterVersion, ontologyVersion: semantic.ontologyVersion,
@@ -380,3 +381,45 @@ describe('operational-setting semantic artifact reuse', () => {
     }
   });
 });
+
+it('previews the built-in contract change and preserves previous bytes and historical reads', async () => {
+  const f = await fixture();
+  const { config } = f;
+  const calls: Calls = [];
+  const app = application(f, config, calls);
+  const oldIdentity = 'codex-cli:public-test-model:low:public-v1:contract-v3';
+  const old = new SemanticHydrator(config.semantic, app.store, {
+    identity: oldIdentity,
+    async extract() {
+      return { parsed: { assertions: [], diagnostics: [], oml: '' }, rawModelOutput: '{"assertions":[],"diagnostics":[],"oml":""}' };
+    },
+  });
+  const { artifact } = await old.hydrate(f.sources[0]!, f.context);
+  const path = artifactPath(resolveSemanticStorageRoots(f.root, config).primary, artifact.key);
+  const before = await readFile(path);
+  expect((await inspectSemanticCache(app.store, config.semantic, f.sources[0]!, oldIdentity)).status).toBe('hit');
+  expect((await planHydration(f.configPath)).estimates).toEqual({ reusableArtifacts: 0, extractions: 2, unknownArtifacts: 0 });
+  expect(calls).toHaveLength(0);
+  const expected = requiredSnapshotExtractorVersions(config);
+  const query = () => new SavedEvidenceQueryService(new SnapshotImpactQueryService(app.snapshotStore, 'default'),
+    f.repository, sha256(stableJson(config)), expected).scan({});
+  const run = { ref: 'HEAD', headName: 'default' };
+  await app.hydrator.hydrate({ ...run, semanticSources: [] });
+  expect((await query()).evidenceState?.extractionCompatible).toBe(true);
+  const { snapshot } = await app.hydrator.hydrate(run);
+  expect(calls).toHaveLength(2);
+  expect((await planHydration(f.configPath)).estimates).toEqual({ reusableArtifacts: 2, extractions: 0, unknownArtifacts: 0 });
+  expect(await readFile(path)).toEqual(before);
+  expect((await query()).evidenceState?.extractionCompatible).toBe(true);
+  const historical = structuredClone(snapshot);
+  const versions = { ...historical.manifest.extractorVersions };
+  delete versions['semantic-generation'];
+  const previous = { ...historical, manifest: { ...historical.manifest, extractorVersions: versions } };
+  const checks = new SnapshotChecks({ readHead: async () => previous }, f.repository, app.hydrator, undefined,
+    sha256(stableJson(config)), expected);
+  await expect(checks.read({})).rejects.toThrow('semantic-generation');
+  const read = new SavedEvidenceQueryService({ scan: async () => ({ ...await query(), snapshot: previous.manifest }) },
+    f.repository, sha256(stableJson(config)), expected);
+  expect((await read.scan({})).evidenceState).toMatchObject({ extractionCompatible: false,
+    incompatibleExtractors: ['semantic-generation'], eligibleForCurrentDiffValidation: false });
+}, 30_000);

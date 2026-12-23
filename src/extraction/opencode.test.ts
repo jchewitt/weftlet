@@ -142,3 +142,14 @@ it('routes optional mappings to the selected OpenCode backend without Codex or C
   { signal: new AbortController().signal, timeoutMs: 600000 })).toEqual(result);
   expect(run).toHaveBeenCalledOnce(); expect(forbidden).not.toHaveBeenCalled();
 });
+
+it('retains the OpenCode response and resolves file markers before returning semantic assertions', async () => {
+  const item = output.assertions[0]!;
+  const wire = { ...output, assertions: [{ ...item, object: { ...item.object, kind: 'RepositoryFile' } }] };
+  const extractor = new OpenCodeCliSemanticExtractor(config, runtime(async (_cmd, _args, _cwd, prompt) => {
+    expect(prompt).toContain('"RepositoryFile"');
+    return encode(events(wire));
+  }));
+  expect(extractor.identity).toMatch(/:contract-v2$/);
+  expect(await extractor.extract(source, context)).toEqual({ parsed: output, rawModelOutput: JSON.stringify(wire) });
+});

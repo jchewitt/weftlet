@@ -4389,3 +4389,25 @@ success could instead reuse that failed attempt's bytes. Both now report
 overrode the source path. It now fails with `invalid-citation`. Omitting
 `diagnostics` from a built-in response now fails with `schema-violation`.
 These cases use synthetic output. They do not identify the original cause.
+
+## Deterministic file kinds in built-in semantic extraction
+
+Base `68b21c8`. The 0.18.1 report identified a conflicting object kind at
+assertion index 12. The original file, model response and kind pair were
+unavailable. A synthetic 8,078-byte committed Markdown rollup linked a
+`.test.ts` test and a `.node.mjs` helper. A controlled Codex response
+claiming Evidence for the helper failed at index 12 before any artifact or
+snapshot write. The sanitized report included Component and Evidence,
+without the label or path. Using the explicit file marker preserved all 13
+assertions, their citations, confidence and inferred authority. The document
+linker agreed, strict validation and publication passed, and repeat hydration
+reused the artifact with the same snapshot identity and digest.
+
+Deterministic tests exercise the three built-in response formats, both node
+positions, document precedence, case and multiple extensions, invalid IDs,
+extra fields, unknown kind suppression and retained raw responses. A preview
+fixture retained old Codex bytes while reporting misses under the new contract,
+then showed hits after successful extraction. It also checked historical reads
+and rejection of an old semantic generation for final validation.
+These tests use public data and mocked provider processes. Live generation
+quality and private consumer acceptance remain unverified.

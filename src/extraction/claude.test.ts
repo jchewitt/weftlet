@@ -135,3 +135,14 @@ it('routes optional mapping proposals to Claude with one request, never to the C
   { signal: new AbortController().signal, timeoutMs: 600_000 })).toEqual(result);
   expect(run).toHaveBeenCalledOnce(); expect(codex).not.toHaveBeenCalled();
 });
+
+it('retains the Claude response and resolves file markers before returning semantic assertions', async () => {
+  const item = output.assertions[0]!;
+  const wire = { ...output, assertions: [{ ...item, object: { ...item.object, kind: 'RepositoryFile' } }] };
+  const extractor = new ClaudeCliSemanticExtractor(config, runtime(async (_cmd, args) => {
+    expect(args[args.indexOf('--json-schema') + 1]).toContain('RepositoryFile');
+    return envelope(wire);
+  }));
+  expect(extractor.identity).toMatch(/:contract-v2$/);
+  expect(await extractor.extract(source, context)).toEqual({ parsed: output, rawModelOutput: JSON.stringify(wire) });
+});

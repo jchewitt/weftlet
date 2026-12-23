@@ -57,7 +57,8 @@ export async function inspectSavedEvidence(
   }
   const excludedWorkingChanges = workingChanges.filter((path) => !capturedWorkingChanges.includes(path));
   const incompatibleExtractors = expectedExtractors
-    ? incompatibleSnapshotExtractors(snapshot.extractorVersions, expectedExtractors) : undefined;
+    ? incompatibleSnapshotExtractors(snapshot.extractorVersions, expectedExtractors,
+      snapshot.documentSelection?.semanticPaths ?? snapshot.scope) : undefined;
   return {
     currentCommit,
     excludedWorkingChanges,
