@@ -1,5 +1,18 @@
 # Validation evidence
 
+## 0.18.1 semantic extraction release verification
+
+The [trusted release](https://github.com/jchewitt/weftlet/actions/runs/51217343978) published both packages, recorded the GitHub releases and dispatched the documentation update. Both tags point to `f9f8add42dc794298f73a67ce49434dcc422593b`. The registry downloads matched the prepared archives byte for byte and by SHA-512. [Extraction changes](https://github.com/jchewitt/weftlet/pull/170) · [Version PR](https://github.com/jchewitt/weftlet/pull/171) · [Standalone checks](https://github.com/jchewitt/weftlet/actions/runs/51217344031)
+
+| Package release | Archive bytes | Verified SHA-512 integrity |
+| --- | ---: | --- |
+| [`@weftlet/core@0.18.1`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/core%400.18.1) | 23,024 | `sha512-cbr6BIEVgAWS/X9RfzpnWzXTmoIk7dwONwNcVVCuHMcpf5Fnb+kIcvWaa7b1W2M+rrOShAkemTHTYCpmWyXZUA==` |
+| [`@weftlet/toolkit@0.18.1`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/toolkit%400.18.1) | 1,141,306 | `sha512-M6JWp0xwRICtFiAFsiFgPI7z82rmCIj+j6R70E/CnrnpvZPwnM3+7oHLnZzJPCmMHDKSVx/orvwsxNJT8DkmAQ==` |
+
+A fresh Linux install on Node 24.19.0 with install scripts disabled matched both integrities. CLI help, initialization and configuration validation passed. The installed toolkit reproduced the [controlled rejection checks](#semantic-extraction-rejection-diagnostics), including missing and stale retry output, an unexpected citation path and missing diagnostics. It reused public 0.17.2 and 0.18.0 semantic artifacts before and after a stable-ID rename with unchanged bytes and no provider authentication.
+
+The [Fuseki qualification](https://github.com/jchewitt/weftlet/actions/runs/51217343959) passed. A separate disposable Fuseki 5.6.0 test restored 15,206 public quads. Two MCP clients read their respective pinned assertions through the published toolkit and Chromium verified the historical assertion in the viewer. Private cutover, live model behavior and the original rejected response remain unverified.
+
 ## 0.18.0 shared reader release verification
 
 Both npm archives matched the prepared files byte for byte and the SHA-512 values below. Both package tags resolve to `e161ced0b832c90b7e089af3268ea54304e65ac5`. The trusted workflow published the pair, created the GitHub releases and dispatched the documentation update. Website deployment runs separately. [Reader change](https://github.com/jchewitt/weftlet/pull/167) · [Version PR](https://github.com/jchewitt/weftlet/pull/168) · [Release workflow](https://github.com/jchewitt/weftlet/actions/runs/50891846398)
