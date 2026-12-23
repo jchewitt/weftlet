@@ -3,16 +3,16 @@
   "packages": [
     {
       "name": "@weftlet/core",
-      "version": "0.18.1",
-      "previousVersion": "0.18.0"
+      "version": "0.18.2",
+      "previousVersion": "0.18.1"
     },
     {
       "name": "@weftlet/toolkit",
-      "version": "0.18.1",
-      "previousVersion": "0.18.0"
+      "version": "0.18.2",
+      "previousVersion": "0.18.1"
     }
   ],
   "changesets": [
-    "semantic-rejection-details.md"
+    "semantic-file-kinds.md"
   ]
 }
