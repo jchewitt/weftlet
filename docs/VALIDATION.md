@@ -1,5 +1,18 @@
 # Validation evidence
 
+## 0.18.2 file classification release verification
+
+The [trusted release](https://github.com/jchewitt/weftlet/actions/runs/51266121379) published both packages and dispatched the documentation update. Both release tags resolve to `1db3333fecb807134bdaaa2365b479215a067947`. The npm downloads matched the prepared archives byte for byte and by SHA-512. [Extraction change](https://github.com/jchewitt/weftlet/pull/173) · [Mixed rollup regression](https://github.com/jchewitt/weftlet/pull/175) · [Version PR](https://github.com/jchewitt/weftlet/pull/174)
+
+| Package release | Archive bytes | Verified SHA-512 integrity |
+| --- | ---: | --- |
+| [`@weftlet/core@0.18.2`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/core%400.18.2) | 23,026 | `sha512-DHva9MkhpW2kVipKMwLstVAlxtr6F+BvisgTasHcNz5CRQBvlZ6uwQ6ObKnQWoBOOJnYHTNZiIet/qvAuV6eXA==` |
+| [`@weftlet/toolkit@0.18.2`](https://github.com/jchewitt/weftlet/releases/tag/%40weftlet/toolkit%400.18.2) | 1,145,513 | `sha512-05mTGRL7KGigiYOclP8fwajQhh2yUMWAB2WZ+jm9vDBv0flsEeOYDWku0LkaqbUS9dFgTqtabdVbn2TzFUawaw==` |
+
+A fresh Linux install on Node 24.19.0 with install scripts disabled matched both integrities. CLI help, initialization and configuration validation passed. With simulated Codex responses, the installed toolkit rejected an explicit helper kind mismatch at positions 12 and 13 without exposing file paths. The valid mixed rollup yielded 14 assertions with the expected test, helper and Markdown kinds. The 0.18.1 artifact remained byte-identical. The new artifact used a distinct key and was reused on repeat. See the [upgrade guide](PROVIDERS.md#how-repository-files-get-their-kinds) for the one-time extraction refresh.
+
+[Hosted reader qualification](https://github.com/jchewitt/weftlet/actions/runs/51266123242) ran separately. Live provider extraction and private consumer recovery remain unverified.
+
 ## 0.18.1 semantic extraction release verification
 
 The [trusted release](https://github.com/jchewitt/weftlet/actions/runs/51217343978) published both packages, recorded the GitHub releases and dispatched the documentation update. Both tags point to `f9f8add42dc794298f73a67ce49434dcc422593b`. The registry downloads matched the prepared archives byte for byte and by SHA-512. [Extraction changes](https://github.com/jchewitt/weftlet/pull/170) · [Version PR](https://github.com/jchewitt/weftlet/pull/171) · [Standalone checks](https://github.com/jchewitt/weftlet/actions/runs/51217344031)

@@ -12,6 +12,7 @@ npm registry or a substitute for detailed upgrade notes.
 
 | Release | Main changes |
 | --- | --- |
+| [0.18.2](../CHANGELOG.md#0182) | Built-in providers can delegate physical file classification. Explicit conflicts report sanitized kinds. Preview the one-time extraction refresh before using model budget. [Upgrade guide](PROVIDERS.md#how-repository-files-get-their-kinds) · [Release verification](VALIDATION.md#0182-file-classification-release-verification) |
 | [0.18.1](../CHANGELOG.md#0181) | Identify rejected semantic output without exposing private responses. Codex retries use separate output files and Weftlet checks citation provenance before reuse. [Troubleshooting](PROVIDERS.md#diagnose-rejected-output) · [Release verification](VALIDATION.md#0181-semantic-extraction-release-verification) |
 | [0.18.0](../CHANGELOG.md#0180) | One private Fuseki reader can serve concurrent reviews of different retained snapshots. [Set up shared reads](guides/HOSTED-FUSEKI.md#share-one-reader-across-pull-requests) · [Verified archives and reader tests](VALIDATION.md#0180-shared-reader-release-verification) |
 | [0.17.2](../CHANGELOG.md#0172) | Fix CLI and MCP startup on fresh npm installs. The local SPARQL engine loads on the first supported SELECT. [Verified archives and fresh installation](VALIDATION.md#0172-fresh-installation-release-verification) |
