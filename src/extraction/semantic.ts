@@ -11,7 +11,8 @@ import { runSemanticProcess, SemanticProviderError, type SemanticRunOptions } fr
 export { SemanticProviderError } from "./semantic-process.js";
 export type { SemanticRunOptions } from "./semantic-process.js";
 
-import { assertGeneratedOutput, checkExtraction, kinds, predicates,
+import { kinds } from './semantic-kinds.js';
+import { decodeGeneratedOutput, checkExtraction, predicates,
   type ExtractedAssertion, type SemanticOutput, type SemanticExtractionResult } from './semantic-validation.js';
 export type { ExtractedAssertion, SemanticOutput, SemanticExtractionResult } from './semantic-validation.js';
 export { assertSemanticOutput } from './semantic-validation.js';
@@ -151,14 +152,14 @@ const spawnSemanticCommand: SemanticCommandRunner = {
   },
 };
 
-export function semanticOutputSchema(lineCount: number): object {
+export function semanticOutputSchema(lineCount: number, options: { delegateFileKinds?: boolean } = {}): object {
   const node = {
     type: 'object',
     additionalProperties: false,
     required: ['id', 'kind', 'label'],
     properties: {
       id: { type: 'string', minLength: 1 },
-      kind: { type: 'string', enum: kinds },
+      kind: { type: 'string', enum: options.delegateFileKinds ? [...kinds, 'RepositoryFile'] : kinds },
       label: { type: 'string', minLength: 1 },
     },
   };
@@ -230,7 +231,7 @@ export class CodexCliSemanticExtractor implements SemanticExtractor {
       const sourcePath = join(runRoot, 'source.md');
       const lineCount = source.content.split('\n').length;
       const numberedSource = numberedSemanticSource(source.content);
-      await writeFile(schemaPath, `${JSON.stringify(semanticOutputSchema(lineCount), null, 2)}\n`, 'utf8');
+      await writeFile(schemaPath, `${JSON.stringify(semanticOutputSchema(lineCount, { delegateFileKinds: true }), null, 2)}\n`, 'utf8');
       await writeFile(sourcePath, numberedSource, 'utf8');
       const prompt = semanticPrompt(source, context);
       const args = [
@@ -282,8 +283,7 @@ async function readCodexOutput(path: string, source: SemanticSource): Promise<Se
   let parsed: unknown;
   try { parsed = JSON.parse(rawModelOutput); }
   catch { throw invalidOutput('malformed-json', 'Semantic output is not valid JSON'); }
-  assertGeneratedOutput(parsed, source);
-  return { parsed, rawModelOutput };
+  return { parsed: decodeGeneratedOutput(parsed, source), rawModelOutput };
 }
 
 export class SemanticHydrator {

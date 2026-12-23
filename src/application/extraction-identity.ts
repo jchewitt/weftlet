@@ -1,3 +1,4 @@
+import { generationContract } from '../extraction/semantic-identity.js';
 import { documentCodeBindingIdentity } from '../extraction/document-code-bindings.js';
 import { staticCallIdentity } from '../extraction/static-calls.js';
 import { documentObligationIdentity } from '../extraction/document-obligations.js';
@@ -16,8 +17,10 @@ export function documentExtractionVersions(config?: Pick<ContextGraphConfig, 'do
 }
 
 /** Runtime expectations are separate from source/configuration identity and artifact reuse. */
-export function requiredSnapshotExtractorVersions(config?: Pick<ContextGraphConfig, 'routingSources' | 'documentTraversal'>): Readonly<Record<string, string>> {
+export function requiredSnapshotExtractorVersions(config?: Pick<ContextGraphConfig, 'routingSources' | 'documentTraversal'> & Partial<Pick<ContextGraphConfig, 'semantic'>>): Readonly<Record<string, string>> {
+  const contract = config?.semantic && generationContract(config.semantic.provider);
   return { assembly: graphAssemblyIdentity,
+    ...(contract ? { 'semantic-generation': contract } : {}),
     [documentCodeBindingIdentity.id]: documentCodeBindingIdentity.version,
     [staticCallIdentity.id]: staticCallIdentity.version,
     [documentObligationIdentity.id]: documentObligationIdentity.version,
@@ -29,6 +32,7 @@ export function requiredSnapshotExtractorVersions(config?: Pick<ContextGraphConf
 }
 
 export function incompatibleSnapshotExtractors(actual: Readonly<Record<string, string>> | undefined,
-  expected: Readonly<Record<string, string>>): readonly string[] {
-  return Object.keys(expected).filter((id) => actual?.[id] !== expected[id]).sort();
+  expected: Readonly<Record<string, string>>, semanticScope?: readonly string[]): readonly string[] {
+  return Object.keys(expected).filter(id =>
+    !(id === 'semantic-generation' && semanticScope?.length === 0) && actual?.[id] !== expected[id]).sort();
 }

@@ -19,6 +19,7 @@ import { assembleDocumentObligations } from './document-obligations.js';
 import { staticCallIdentity } from '../extraction/static-calls.js';
 import { extractEvidence } from './extractor-results.js';
 import { documentLinkerIdentity, linkSemanticDocuments } from "../extraction/document.js";
+import { generationContract } from '../extraction/semantic-identity.js';
 import { repositoryNodeIdentityVersion } from '../extraction/repository-nodes.js';
 import { selectHydrationInputs, classifyHydratedFacts, documentSelectionIdentity } from './hydration-inputs.js';
 import { runtimeEvidenceFacts } from "../extraction/runtime-evidence.js";
@@ -121,12 +122,13 @@ export class ContextGraphHydrator {
         : undefined;
     const configurationDigest = stableJsonDigest(config);
     const scopeDigest = stableJsonDigest(scopePaths).slice(0, 12);
+    const contract = selectedSemanticSources.length ? generationContract(config.semantic.provider) : undefined;
     const effectiveSuffix = [`graph-v${graphAssemblyVersion}`, `links-${documentLinkerIdentity.version}`, `files-${repositoryFileExtractorIdentity.version}`,
       `contracts-${repositoryContractExtractorIdentity.version}`,
       `symbols-${scipSymbolExtractorIdentity.version}`,
       ...(config.routingSources?.length ? [`routes-${routingExtractorIdentity.version}`] : []),
       ...(selection.documentSelection ? [documentSelectionIdentity, selection.documentSelection.digest.slice(0, 16)] : []),
-      configurationDigest.slice(0, 16), scopeDigest, baseSuffix, runtimeSuffix].filter(Boolean).join('-');
+      contract, configurationDigest.slice(0, 16), scopeDigest, baseSuffix, runtimeSuffix].filter(Boolean).join('-');
     const snapshotId = effectiveSuffix ? `${commitSha}-${effectiveSuffix}` : commitSha;
     const context: ExtractionContext = {
       repositoryRoot: repository.root,
@@ -290,6 +292,7 @@ export class ContextGraphHydrator {
           [documentCodeBindingIdentity.id]: documentCodeBindingIdentity.version,
           [documentObligationIdentity.id]: documentObligationIdentity.version,
           ...(config.routingSources?.length ? { [routingExtractorIdentity.id]: routingExtractorIdentity.version } : {}),
+          ...(contract ? { 'semantic-generation': contract } : {}),
           semantic: config.semantic.extractorVersion,
           scip: scip.version,
           ontology: config.ontology.toolVersion,

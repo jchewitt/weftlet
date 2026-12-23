@@ -219,6 +219,38 @@ preview for future extraction estimates. Cancellation between sources has no fai
 Source elapsed time includes cache checks and retries and may exceed the per-attempt limit;
 module timeout includes import/factory/extraction. No defaults or retry rules change.
 
+### How repository files get their kinds
+
+The built-in Codex, Claude Code and OpenCode adapters ask for a repository
+path and a `RepositoryFile` marker for non-document files. For example, the
+provider can identify `component:file:scripts/verify.node.mjs` without
+deciding whether that script is a test. Weftlet runs the same
+`repositoryFileNode(path)` function used by deterministic extractors.
+It keeps the original response in the private artifact and stores the
+resolved kind on the fact. Both ends of a relationship follow the same rule.
+
+| Repository-relative path | Graph kind | Reason |
+| --- | --- | --- |
+| `docs/release.test.md` | `Document` | The case-insensitive document suffixes `.md`, `.mdx` and `.txt` take precedence. Use `document:<path>`. |
+| `src/worker.test.ts`, `tools/check.SPEC.mjs` | `Evidence` | The remaining paths are checked with `/\.(spec\|test)\.[^.]+$/i`. |
+| `scripts/verify.node.mjs`, `src/worker.test.node.mjs` | `Component` | Neither path has `.test` or `.spec` immediately before its final extension. |
+
+A `verifiedBy` relationship can point to any of these files. It describes
+how the file relates to the workflow. It does not prove that a test ran.
+An explicit conflicting kind still rejects the response. The marker requires
+a canonical physical ID and cannot classify a business concept. Custom
+modules continue to return final kinds and should call `repositoryFileNode`
+from `@weftlet/core`. No new kind is stored in the graph.
+
+**Upgrading from 0.18.1** changes the built-in generation contracts to Codex
+v4, Claude Code v2 and OpenCode v2. Run `hydrate --plan --json` with the same
+config, ref and scope before approving model use. Budget for a new extraction
+of each selected semantic document on the first run under this contract.
+Historical snapshots remain readable and older artifacts stay on disk.
+No cache deletion or forced refresh is needed. Unchanged successful results
+are reusable under the new contract. Module and code-only runs retain their
+existing identities.
+
 ### Diagnose rejected output
 
 The local producer emits this report before publication. Check its installed
@@ -238,7 +270,9 @@ kind that conflicts with its path.
   "subtype": "invalid-repository-node",
   "validationStage": "repository",
   "assertionIndex": 1,
-  "field": "object.kind"
+  "field": "object.kind",
+  "expectedKind": "Component",
+  "receivedKind": "Evidence"
 }
 ```
 
@@ -265,6 +299,11 @@ source, so a stable-ID rename can still reuse valid evidence. Inconsistent
 provenance or undeclared fields on cached semantic nodes or spans block reuse.
 The toolkit retains those artifacts for inspection and stops before automatically
 spending another model call on that source.
+
+For an explicit file-kind conflict, `expectedKind` comes from the canonical
+file policy and `receivedKind` is the recognized value in the response.
+The pair is omitted for invalid IDs and unrecognized values. The report
+never identifies the offending path. In 0.18.1 these fields were absent.
 
 The optional `assertionIndex`, `diagnosticIndex`, `relatedNodeIndex` and
 `mappingIndex` are zero-based positions in the response. They are separate

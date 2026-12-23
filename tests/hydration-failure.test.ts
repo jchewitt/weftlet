@@ -471,3 +471,59 @@ it('ignores provider-supplied detail lookalikes, including arbitrary field names
   expect(error.report.subtype).toBeUndefined();
   expect(error.message + JSON.stringify(error)).not.toContain('PRIVATE');
 });
+
+it('assigns physical kinds for a cold validation rollup and refuses an explicit conflict at index 12', async () => {
+  const f = await fixture(['rollup']);
+  const paths = ['src/shared-reader.test.ts', 'src/shared-reader-boundary.node.mjs'];
+  await Promise.all(paths.map(path => writeFile(join(f.root, path), 'export const check = true;\n')));
+  const content = ['semantic-id: public-rollup', '# Public validation',
+    ...paths.map(path => 'Verified by [check](../' + path + ').')].join('\n').padEnd(8078, ' ');
+  await writeFile(join(f.root, 'docs/rollup.md'), content);
+  await f.git('add', '.');
+  await f.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false',
+    'commit', '-m', 'Public test and supporting script');
+  const sha = await f.git('rev-parse', 'HEAD');
+  let conflict = true, calls = 0;
+  const extractor = new CodexCliSemanticExtractor(f.config.semantic, { async run(_cmd, args, _cwd, prompt) {
+    calls++;
+    expect(prompt).toContain(String.raw`/\.(spec|test)\.[^.]+$/i`);
+    expect(prompt).toContain('kind RepositoryFile');
+    const assertions = Array.from({ length: 13 }, (_, index) => {
+      const target = index === 12 ? 1 : 0;
+      return { subject: { kind: 'Workflow', label: 'Public flow', id: 'workflow:flow-' + index },
+        predicate: 'verifiedBy', object: { id: 'component:file:' + paths[target], label: 'PRIVATE',
+          kind: conflict && index === 12 ? 'Evidence' : 'RepositoryFile' },
+        confidence: 0.93, citation: { startLine: 3 + target, endLine: 3 + target } };
+    });
+    await writeFile(args[args.indexOf('--output-last-message') + 1]!, JSON.stringify({ assertions, diagnostics: [], oml: '' }));
+  } }, async () => 'chatgpt');
+  const app = application(f, extractor.extract.bind(extractor));
+  const error = await failure(app.hydrator.hydrate(run));
+  expect(error.report).toMatchObject({ code: 'invalid-output', subtype: 'invalid-repository-node',
+    phase: 'semantic-extract', assertionIndex: 12, field: 'object.kind', expectedKind: 'Component', receivedKind: 'Evidence' });
+  expect(error.message).toContain('expectedKind=Component receivedKind=Evidence');
+  expect(error.message + JSON.stringify(error)).not.toMatch(/PRIVATE|shared-reader|rollup\.md|codex-cli/);
+  await expect(artifactFiles(f)).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await app.snapshots.readHead('default')).toBeUndefined();
+  conflict = false;
+  const { snapshot } = await app.hydrator.hydrate(run);
+  expect(snapshot.manifest.extractorVersions['semantic-generation']).toBe('codex-cli-v4');
+  expect(snapshot.manifest.snapshotId).toContain('-codex-cli-v4-');
+  const facts = snapshot.facts.filter(fact => fact.predicate === 'verifiedBy');
+  expect(facts).toHaveLength(13);
+  for (const [index, path] of paths.entries()) {
+    const id = 'component:file:' + path;
+    const occurrences = snapshot.facts.filter(fact => fact.object.id === id);
+    expect(occurrences.some(fact => fact.extractor.id === 'document-linker' && fact.predicate === 'references')).toBe(true);
+    expect([...new Set(occurrences.map(fact => fact.object.kind))]).toEqual([index ? 'Component' : 'Evidence']);
+    expect(facts.find(fact => fact.object.id === id)).toMatchObject({ confidence: 0.93, authority: 'inferred',
+      extractionReview: 'unreviewed', provenance: { path: 'docs/rollup.md', startLine: 3 + index, endLine: 3 + index,
+        digest: sha256(content), commitSha: sha } });
+  }
+  const artifact = await app.store.read(snapshot.manifest.semanticArtifactKeys[0]!);
+  expect(JSON.parse(artifact!.rawModelOutput).assertions[12].object.kind).toBe('RepositoryFile');
+  expect(artifact!.oml).not.toContain('RepositoryFile');
+  expect(await app.hydrator.hydrate(run)).toMatchObject({ semanticExtracted: 0, semanticReused: 1,
+    snapshot: { manifest: { snapshotId: snapshot.manifest.snapshotId, contentDigest: snapshot.manifest.contentDigest } } });
+  expect(calls).toBe(2);
+}, 30_000);

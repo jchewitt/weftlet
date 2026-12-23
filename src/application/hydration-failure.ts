@@ -82,7 +82,7 @@ export function rejectionGuidance(subtype?: SemanticFailureSubtype) {
 function describeRejection(report: SemanticHydrationFailure) {
   if (!report.subtype) return '';
   const parts: string[] = [report.subtype];
-  for (const key of ['assertionIndex', 'diagnosticIndex', 'mappingIndex', 'relatedNodeIndex', 'field',
+  for (const key of ['assertionIndex', 'diagnosticIndex', 'mappingIndex', 'relatedNodeIndex', 'field', 'expectedKind', 'receivedKind',
     'observedBytes', 'limitBytes', 'observedItems', 'limitItems'] as const) {
     if (report[key] !== undefined) parts.push(`${key}=${report[key]}`);
   }

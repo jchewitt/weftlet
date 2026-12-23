@@ -147,7 +147,7 @@ describe('SemanticHydrator', () => {
     }
     expect(source.content).toBe('# Capability\nThe worker realizes search.\n');
     expect(capturedPrompt).toContain('use document:<path> with kind Document');
-    expect(extractor.identity).toBe('codex-cli:test-model:low:prompt-v1:contract-v3');
+    expect(extractor.identity).toBe('codex-cli:test-model:low:prompt-v1:contract-v4');
     await expect(readFile(isolatedRoot, 'utf8')).rejects.toThrow();
   });
 

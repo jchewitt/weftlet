@@ -1,6 +1,6 @@
 # ADR 046: validate semantic physical-file identity before assembly
 
-Status: implemented candidate for 0.9.0; private recovery and publication pending.
+The initial policy shipped in 0.9.0. The built-in file marker below follows 0.18.1.
 
 ## Evidence and decision
 
@@ -76,3 +76,22 @@ reuse, preview, overlay and routing checks retain their semantics with explicit
 new identity expectations. The source facts in this public test are not private
 consumer data, and the provider is not a live model-quality test. Supported-host,
 release and consumer evidence must be reported separately.
+
+## Follow-up after 0.18.1
+
+Describing a path as a test in prose can conflict with the filename rule.
+The [provider contract](PROVIDERS.md#how-repository-files-get-their-kinds)
+specifies the exact suffixes and a generation-only `RepositoryFile` marker.
+The built-in adapters decode that explicit instruction with the core factory
+before normal validation, on a separate copy of the response. They reject
+misplaced markers and conflicting explicit kinds. The existing module
+contract and legacy document migration remain separate. A physical path
+does not establish existence, verification, approval or assertion authority.
+
+Version the three built-in prompts and schemas together with their cache
+keys. A snapshot with a built-in semantic selection includes its generation
+contract in its identity and extractor versions. Older affected snapshots
+remain available for historical queries and require refresh for current
+validation. Code-only scopes and custom modules retain their identities.
+The physical mapping itself is unchanged, so the repository-node policy
+remains at 2. No SHACL constraint, source budget or retry rule changes.

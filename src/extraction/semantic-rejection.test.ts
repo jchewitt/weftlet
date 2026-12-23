@@ -1,5 +1,5 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
-import { assertGeneratedOutput } from './semantic-validation.js';
+import { assertGeneratedOutput, decodeGeneratedOutput } from './semantic-validation.js';
 import { reusableArtifact } from './semantic-cache.js';
 import { semanticArtifactOutputDigest } from './semantic-identity.js';
 import { SemanticArtifactStore } from '../storage/storage.js';
@@ -89,7 +89,7 @@ it('uses actual Codex output bytes, distinguishes parse and schema failures and 
     let calls = 0;
     const extractor = new CodexCliSemanticExtractor(config, { async run(_cmd, args) {
       calls++;
-      expect(JSON.parse(await readFile(args[args.indexOf('--output-schema') + 1]!, 'utf8'))).toEqual(semanticOutputSchema(3));
+      expect(JSON.parse(await readFile(args[args.indexOf('--output-schema') + 1]!, 'utf8'))).toEqual(semanticOutputSchema(3, { delegateFileKinds: true }));
       await writeFile(args[args.indexOf('--output-last-message') + 1]!, payload);
     } }, async () => 'chatgpt');
     const result = extractor.extract(source, context);
@@ -174,4 +174,46 @@ it('checks retained provenance against its producing source across stable rename
   expect(reusable({ ...artifact, facts: artifact.facts.map(f => ({
     ...f, subject: { ...f.subject, attributes: { injected: true } },
   })) })).toBe(false);
+});
+
+it('delegates only physical file kinds, preserving both sides, citations, labels and the wire response', () => {
+  const delegated = new Ajv().compile(semanticOutputSchema(3, { delegateFileKinds: true }));
+  for (const [id, kind] of [
+    ['component:file:src/check.SPEC.MJS', 'Evidence'], ['component:file:tools/helper.test.ts', 'Evidence'],
+    ['component:file:tests/helper.node.mjs', 'Component'], ['component:file:src/check.test.node.mjs', 'Component'],
+    ['component:file:src/test.ts', 'Component'], ['document:docs/check.test.MD', 'Document'],
+  ]) {
+    const file = { id, kind: 'RepositoryFile', label: 'Public label' };
+    const input = { ...output, assertions: [{ ...assertion, subject: file }, { ...assertion, object: file }] };
+    const before = JSON.stringify(input);
+    expect(delegated(input)).toBe(true);
+    expect(schema(input)).toBe(false);
+    const decoded = decodeGeneratedOutput(input, source);
+    expect(schema(decoded)).toBe(true);
+    expect(decoded.assertions).toEqual([{ ...assertion, subject: { ...file, kind } }, { ...assertion, object: { ...file, kind } }]);
+    expect(JSON.stringify(input)).toBe(before);
+    expect(rejection(() => assertSemanticOutput(input, source))).toMatchObject({ field: 'subject.kind' });
+  }
+});
+
+it('rejects a misplaced marker, malformed paths, wrong explicit kinds and undeclared node fields', () => {
+  const decode = (node: object) => rejection(() => decodeGeneratedOutput({ ...output, assertions: [
+    { ...assertion, subject: { label: 'PRIVATE', kind: 'RepositoryFile', ...node } }] }, source));
+  for (const id of ['evidence:plan', 'document:logical', 'component:file:', 'component:file:../a.ts',
+    'component:file:/a.ts', 'component:file:src//a.ts', 'component:file:src/./a.ts', 'component:file:src/a.md',
+    'component:file:C:/a.ts', 'component:file:src\\a.ts', 'component:file:a\nb.ts']) {
+    expect(decode({ id })).toEqual({ subtype: 'invalid-repository-node', validationStage: 'repository',
+      assertionIndex: 0, field: 'subject.id' });
+  }
+  expect(decode({ id: 'component:file:check.spec.ts', kind: 'Component' })).toMatchObject({
+    field: 'subject.kind', expectedKind: 'Evidence', receivedKind: 'Component' });
+  expect(decode({ id: 'document:docs/test.txt', kind: 'Evidence' })).toMatchObject({
+    field: 'subject.kind', expectedKind: 'Document', receivedKind: 'Evidence' });
+  expect(decode({ id: 'component:file:check.ts', attributes: {} })).toMatchObject({ subtype: 'invalid-assertion' });
+  expect(decode({ id: 'component:file:check.ts', kind: 'PRIVATE' })).toEqual({
+    subtype: 'invalid-assertion', validationStage: 'assertion', assertionIndex: 0, field: 'subject.kind' });
+  const forged = invalidOutput('invalid-repository-node', 'PRIVATE', {
+    field: 'subject.kind', expectedKind: 'Component', receivedKind: 'PRIVATE',
+  } as never);
+  expect(semanticRejection(forged)).toEqual({ subtype: 'invalid-repository-node', validationStage: 'repository', field: 'subject.kind' });
 });

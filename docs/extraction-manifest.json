@@ -318,7 +318,7 @@
       "destinationPath": "src/application/hydrator.ts",
       "sourceSha256": "bb41c5b53b26da10274d8b967b99c78ff12b485df16bfc66445252e35c94fb9d",
       "modified": true,
-      "destinationSha256": "73e1fe593fb3f903b62cfee6c43041b8ea69d0e81d54e7f1dab566f2b109ceaa"
+      "destinationSha256": "482a8b3cb191273c9f37e66a16ceef5380fef2b1b8d9c89f1b6a83af2b49d393"
     },
     {
       "sourcePath": "tools/context-graph/src/index.ts",
@@ -444,14 +444,14 @@
       "destinationPath": "src/extraction/semantic.test.ts",
       "sourceSha256": "908fe8166dd63f499c28b2c4d20db2e0110b453f66421b2154461287c2d94dac",
       "modified": true,
-      "destinationSha256": "b87e93618a77b04e90a6928bc21b0d8443e61f300844f00e132a5ef27529130b"
+      "destinationSha256": "d46f6c6a2c69713c1712175a7e754b5167fa0af00f6b35956288824cfd312595"
     },
     {
       "sourcePath": "tools/context-graph/src/semantic.ts",
       "destinationPath": "src/extraction/semantic.ts",
       "sourceSha256": "1a41fb3fc5a9508c76be59d1c50b74d70ec96411fcbb7f63b0e098c1813d8473",
       "modified": true,
-      "destinationSha256": "9fbc9e29fa9373ef3e7e51c7fe9624d72a43e86890d030949519916cb66d3ae6"
+      "destinationSha256": "95f7d1e64868c6dc54e2e3ba3a65e3b00b982a950ca1d253f1524323cc305245"
     },
     {
       "sourcePath": "tools/context-graph/src/snapshot-checks.test.ts",
@@ -465,7 +465,7 @@
       "destinationPath": "src/application/snapshot-checks.ts",
       "sourceSha256": "3c8e01b886d49ce8323b6275019fd503ec3bbbb21671808e228880cc0f853d07",
       "modified": true,
-      "destinationSha256": "2422776bd2a2d02564e2c344cf66de16c2b8f2b454f526e70feafac9095914a3"
+      "destinationSha256": "023d3fb1d1460e7f0f1179d9b833a1b924704ee53e730ae34a93e37f7f105836"
     },
     {
       "sourcePath": "tools/context-graph/src/static.test.ts",
@@ -581,6 +581,7 @@
     ".changeset/README.md",
     ".changeset/config.json",
     ".changeset/release-plan.json",
+    ".changeset/semantic-file-kinds.md",
     ".github/workflows/check.yml",
     ".github/workflows/fuseki-publication.yml",
     ".github/workflows/publish.yml",
@@ -1210,6 +1211,7 @@
     "src/extraction/semantic-diagnostics.ts",
     "src/extraction/semantic-environment.ts",
     "src/extraction/semantic-identity.ts",
+    "src/extraction/semantic-kinds.ts",
     "src/extraction/semantic-process.test.ts",
     "src/extraction/semantic-process.ts",
     "src/extraction/semantic-prompt.ts",
