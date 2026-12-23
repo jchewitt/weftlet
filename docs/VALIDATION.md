@@ -4411,3 +4411,17 @@ then showed hits after successful extraction. It also checked historical reads
 and rejection of an old semantic generation for final validation.
 These tests use public data and mocked provider processes. Live generation
 quality and private consumer acceptance remain unverified.
+
+### Mixed validation rollup and repeat rejection
+
+At base `ca4b2d1`, the public rollup regression was extended with a link to
+`verification.test.md#checks` alongside the test and standalone helper.
+Two simulated Codex responses to identical input swapped the last two
+assertions. The same explicit helper conflict failed at zero-based indexes
+12 and 13 with the same sanitized kinds. Neither rejection wrote a semantic
+artifact or advanced the snapshot head. A response delegating classification
+for both code files retained 14 assertions and their source citations.
+The anchored Markdown target joined the document linker as a Document,
+the test as Evidence and the helper as a Component. Strict validation passed
+and the next run reused the artifact and snapshot. The index change alone
+cannot identify the file or establish why a private response differed.
