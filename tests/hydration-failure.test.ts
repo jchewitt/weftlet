@@ -495,17 +495,17 @@ it('keeps mixed rollup file kinds stable when a provider changes assertion order
     calls++;
     expect(prompt).toContain(String.raw`/\.(spec|test)\.[^.]+$/i`);
     expect(prompt).toContain('kind RepositoryFile');
-    // Swap the last two assertions between independent responses to identical source bytes.
-    const order = [...Array<number>(12).fill(0), ...(conflictIndex === 13 ? [2, 1] : [1, 2])];
-    const assertions = order.map((target, index) => {
+    const assertions = [...Array<number>(12).fill(0), 1, 2].map((target, index) => {
       const { path, kind } = targets[target]!;
       const object = kind === 'Document'
         ? { id: 'document:' + path, kind }
-        : { id: 'component:file:' + path, kind: index === conflictIndex ? 'Evidence' : 'RepositoryFile' };
+        : { id: 'component:file:' + path, kind: conflictIndex !== undefined && kind === 'Component' ? 'Evidence' : 'RepositoryFile' };
       return { subject: { kind: 'Workflow', label: 'Public flow', id: 'workflow:flow-' + index },
         predicate: 'verifiedBy', object: { ...object, label: 'PRIVATE' },
         confidence: 0.93, citation: { startLine: 3 + target, endLine: 3 + target } };
     });
+    // Only the positions change between the two rejected responses.
+    if (conflictIndex === 13) [assertions[12], assertions[13]] = [assertions[13]!, assertions[12]!];
     await writeFile(args[args.indexOf('--output-last-message') + 1]!, JSON.stringify({ assertions, diagnostics: [], oml: '' }));
   } }, async () => 'chatgpt');
   const app = application(f, extractor.extract.bind(extractor));
