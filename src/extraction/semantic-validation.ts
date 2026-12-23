@@ -40,6 +40,10 @@ const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown) => typeof value === 'string' && value.trim().length > 0 && value.length <= 1000;
 
+function hasExtraKeys(value: object, keys: readonly string[]) {
+  return Object.keys(value).some(key => !keys.includes(key));
+}
+
 function checkCount(items: readonly unknown[], field: 'assertions' | 'diagnostics' | 'relatedNodeIds' | 'unresolvedMappings',
   diagnosticIndex?: number) {
   if (items.length > 1000) throw invalidOutput('item-limit', 'Semantic item count exceeds limit',
@@ -47,7 +51,8 @@ function checkCount(items: readonly unknown[], field: 'assertions' | 'diagnostic
 }
 
 function checkNode(node: unknown, side: 'subject' | 'object', assertionIndex: number) {
-  if (!record(node)) throw invalidOutput('invalid-assertion', 'Invalid semantic assertion', { assertionIndex, field: side });
+  if (!record(node) || hasExtraKeys(node, ['id', 'kind', 'label']))
+    throw invalidOutput('invalid-assertion', 'Invalid semantic assertion', { assertionIndex, field: side });
   for (const key of ['id', 'label', 'kind'] as const) {
     if (key === 'kind' ? !kinds.includes(node.kind as GraphNodeKind) : !text(node[key])) {
       throw invalidOutput('invalid-assertion', 'Invalid semantic assertion', { assertionIndex, field: `${side}.${key}` });
@@ -56,7 +61,8 @@ function checkNode(node: unknown, side: 'subject' | 'object', assertionIndex: nu
 }
 
 function checkAssertion(item: unknown, assertionIndex: number, lines: number) {
-  if (!record(item)) throw invalidOutput('invalid-assertion', 'Invalid semantic assertion', { assertionIndex });
+  if (!record(item) || hasExtraKeys(item, ['subject', 'predicate', 'object', 'citation', 'confidence']))
+    throw invalidOutput('invalid-assertion', 'Invalid semantic assertion', { assertionIndex });
   checkNode(item.subject, 'subject', assertionIndex);
   checkNode(item.object, 'object', assertionIndex);
   if (!predicates.includes(item.predicate as ExtractedAssertion['predicate']))
@@ -70,7 +76,7 @@ function checkAssertion(item: unknown, assertionIndex: number, lines: number) {
 function checkDiagnostic(item: unknown, diagnosticIndex: number, lines: number) {
   const failure = (field?: 'kind' | 'reason' | 'relatedNodeIds') =>
     invalidOutput('invalid-diagnostic', 'Invalid semantic diagnostic', { diagnosticIndex, field });
-  if (!record(item)) throw failure();
+  if (!record(item) || hasExtraKeys(item, ['kind', 'reason', 'citation', 'relatedNodeIds'])) throw failure();
   if (typeof item.kind !== 'string' || !['missingIntent', 'ambiguousIntent', 'implementationGaps'].includes(item.kind))
     throw failure('kind');
   if (!text(item.reason)) throw failure('reason');
@@ -107,6 +113,15 @@ export function assertSemanticOutput(value: unknown, source: SemanticSource): as
       if (!text(item)) throw invalidOutput('invalid-mapping', 'Invalid unresolved mappings', { field: 'unresolvedMappings', mappingIndex });
     }
   }
+}
+
+// Built-in CLI responses follow the closed generation schema. The module
+// contract separately allows optional diagnostics and unresolved mappings.
+export function assertGeneratedOutput(value: unknown, source: SemanticSource): asserts value is SemanticOutput {
+  assertSemanticOutput(value, source);
+  if (!value.diagnostics) throw invalidOutput('schema-violation', 'Missing semantic diagnostics', { field: 'diagnostics' });
+  if (hasExtraKeys(value, ['assertions', 'oml', 'diagnostics']))
+    throw invalidOutput('schema-violation', 'Unexpected semantic output property');
 }
 
 /** Modules return their own parsed/raw pair, so check both again at the persistence boundary. */

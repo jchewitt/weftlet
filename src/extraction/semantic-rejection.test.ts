@@ -1,8 +1,12 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { assertGeneratedOutput } from './semantic-validation.js';
+import { reusableArtifact } from './semantic-cache.js';
+import { semanticArtifactOutputDigest } from './semantic-identity.js';
+import { SemanticArtifactStore } from '../storage/storage.js';
 import { Ajv } from 'ajv';
 import { expect, it } from 'vitest';
 import type { ExtractionContext, SemanticSource } from '@weftlet/core';
-import { CodexCliSemanticExtractor, assertSemanticOutput, semanticOutputSchema } from './semantic.js';
+import { CodexCliSemanticExtractor, SemanticHydrator, assertSemanticOutput, semanticOutputSchema } from './semantic.js';
 import { invalidOutput, semanticOutputBytes, semanticRejection, SemanticProviderError } from './semantic-rejection.js';
 
 const source: SemanticSource = {
@@ -109,4 +113,65 @@ it('counts source bytes separately from generated output', async () => {
   const extractor = new CodexCliSemanticExtractor({ ...config, maxSourceBytes: 3 });
   const error = await extractor.extract({ ...source, content: 'éé' }, context).catch(e => e);
   expect(semanticRejection(error)).toMatchObject({ subtype: 'source-size-limit', observedBytes: 4, limitBytes: 3 });
+});
+
+it('isolates retry output and requires a fresh response after a successful exit', async () => {
+  const paths: string[] = [];
+  let root = '';
+  const extractor = new CodexCliSemanticExtractor(config, { async run(_command, args, cwd) {
+    root = cwd;
+    const path = args[args.indexOf('--output-last-message') + 1]!;
+    paths.push(path);
+    if (paths.length === 1) {
+      await writeFile(path, JSON.stringify(output));
+      throw new SemanticProviderError('exit', 'Transient failure', true);
+    }
+    // Attempt two exits successfully without returning a response.
+  } }, async () => 'chatgpt');
+  const error = await extractor.extract(source, context).catch(e => e);
+  expect(semanticRejection(error)).toEqual({ subtype: 'invalid-envelope', validationStage: 'protocol' });
+  expect(paths).toHaveLength(2);
+  expect(new Set(paths).size).toBe(2);
+  await expect(stat(root)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('rejects undeclared generation fields without echoing keys or accepting provider provenance', () => {
+  for (const [candidate, subtype] of [
+    [{ ...output, PRIVATE: 'secret' }, 'schema-violation'],
+    [{ assertions: [], oml: '' }, 'schema-violation'],
+    [{ ...output, assertions: [{ ...assertion, PRIVATE: true }] }, 'invalid-assertion'],
+    [{ ...output, assertions: [{ ...assertion, object: { ...assertion.object, codeSymbol: {} } }] }, 'invalid-assertion'],
+    [{ ...output, diagnostics: [{ ...diagnostic, PRIVATE: true }] }, 'invalid-diagnostic'],
+    [{ ...output, diagnostics: [{ ...diagnostic, citation: { ...citation, path: 'PRIVATE' } }] }, 'invalid-citation'],
+    [{ ...output, assertions: [{ ...assertion, citation: { ...citation, PRIVATE: true } }] }, 'invalid-citation'],
+  ] as const) {
+    expect(schema(candidate)).toBe(false);
+    const detail = rejection(() => assertGeneratedOutput(candidate, source));
+    expect(detail?.subtype).toBe(subtype);
+    expect(JSON.stringify(detail)).not.toContain('PRIVATE');
+  }
+  // A module has a separate envelope. Its citations are still checked.
+  assertSemanticOutput({ assertions: [], oml: '', unresolvedMappings: ['pending'] }, source);
+  expect(rejection(() => assertSemanticOutput({ ...output, diagnostics: [
+    { ...diagnostic, citation: { ...citation, path: 'PRIVATE' } }] }, source)))
+    .toMatchObject({ subtype: 'invalid-citation', diagnosticIndex: 0, field: 'citation' });
+});
+
+it('checks retained provenance against its producing source across stable renames, even with a valid digest', async () => {
+  const extractor = new CodexCliSemanticExtractor(config, { async run(_command, args) {
+    await writeFile(args[args.indexOf('--output-last-message') + 1]!, JSON.stringify(output));
+  } }, async () => 'chatgpt');
+  const store = Object.assign(new SemanticArtifactStore('.'), {
+    async readEntry() { return undefined; }, async write() {},
+  });
+  const { artifact } = await new SemanticHydrator(config, store, extractor).hydrate(source, context);
+  const reusable = (item: typeof artifact) => reusableArtifact({ ...item, outputDigest: semanticArtifactOutputDigest(item) },
+    artifact.key, { ...source, path: 'docs/renamed.md' }, config, extractor.identity);
+  expect(reusable(artifact)).toBe(true);
+  expect(reusable({ ...artifact, diagnostics: artifact.diagnostics!.map(d => ({
+    ...d, provenance: d.provenance.map(p => ({ ...p, path: 'docs/unrelated.md' })),
+  })) })).toBe(false);
+  expect(reusable({ ...artifact, facts: artifact.facts.map(f => ({
+    ...f, subject: { ...f.subject, attributes: { injected: true } },
+  })) })).toBe(false);
 });

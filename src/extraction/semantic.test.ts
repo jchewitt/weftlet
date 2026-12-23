@@ -110,7 +110,7 @@ describe('SemanticHydrator', () => {
         if (!outputPath) throw new Error('Missing output path');
         await writeFile(
           outputPath,
-          JSON.stringify({ assertions: [], oml: '', unresolvedMappings: [] }),
+          JSON.stringify({ assertions: [], oml: '', diagnostics: [] }),
           'utf8',
         );
       },

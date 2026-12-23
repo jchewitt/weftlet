@@ -1,6 +1,6 @@
 import { semanticPrompt } from './semantic-prompt.js';
 // Modified for standalone extraction; see docs/extraction-manifest.json.
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, lstat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareCodexAuthentication, readCodexLoginMode, type CodexLoginProbe, type SemanticCommandEnvironment } from './codex-auth.js';
@@ -11,7 +11,7 @@ import { runSemanticProcess, SemanticProviderError, type SemanticRunOptions } fr
 export { SemanticProviderError } from "./semantic-process.js";
 export type { SemanticRunOptions } from "./semantic-process.js";
 
-import { assertSemanticOutput, checkExtraction, kinds, predicates,
+import { assertGeneratedOutput, checkExtraction, kinds, predicates,
   type ExtractedAssertion, type SemanticOutput, type SemanticExtractionResult } from './semantic-validation.js';
 export type { ExtractedAssertion, SemanticOutput, SemanticExtractionResult } from './semantic-validation.js';
 export { assertSemanticOutput } from './semantic-validation.js';
@@ -225,58 +225,65 @@ export class CodexCliSemanticExtractor implements SemanticExtractor {
     const command = 'codex';
     const environment = await prepareCodexAuthentication(this.config.auth, process.env, command, options, this.loginProbe);
     const runRoot = await mkdtemp(join(tmpdir(), 'context-graph-codex-'));
-    const schemaPath = join(runRoot, 'schema.json');
-    const outputPath = join(runRoot, 'output.json');
-    const sourcePath = join(runRoot, 'source.md');
-    const lineCount = source.content.split('\n').length;
-    const numberedSource = numberedSemanticSource(source.content);
-    await writeFile(schemaPath, `${JSON.stringify(semanticOutputSchema(lineCount), null, 2)}\n`, 'utf8');
-    await writeFile(sourcePath, numberedSource, 'utf8');
-    const prompt = semanticPrompt(source, context);
-    const args = [
-      'exec',
-      '--ephemeral',
-      '--ignore-user-config',
-      '--ignore-rules',
-      '--skip-git-repo-check',
-      '--disable',
-      'shell_tool',
-      '--cd',
-      runRoot,
-      '--sandbox',
-      'read-only',
-      '--model',
-      this.config.model,
-      '-c',
-      `model_reasoning_effort="${this.config.reasoningEffort}"`,
-      '--output-schema',
-      schemaPath,
-      '--output-last-message',
-      outputPath,
-      '-',
-    ];
     try {
+      const schemaPath = join(runRoot, 'schema.json');
+      const sourcePath = join(runRoot, 'source.md');
+      const lineCount = source.content.split('\n').length;
+      const numberedSource = numberedSemanticSource(source.content);
+      await writeFile(schemaPath, `${JSON.stringify(semanticOutputSchema(lineCount), null, 2)}\n`, 'utf8');
+      await writeFile(sourcePath, numberedSource, 'utf8');
+      const prompt = semanticPrompt(source, context);
+      const args = [
+        'exec',
+        '--ephemeral',
+        '--ignore-user-config',
+        '--ignore-rules',
+        '--skip-git-repo-check',
+        '--disable',
+        'shell_tool',
+        '--cd',
+        runRoot,
+        '--sandbox',
+        'read-only',
+        '--model',
+        this.config.model,
+        '-c',
+        `model_reasoning_effort="${this.config.reasoningEffort}"`,
+        '--output-schema',
+        schemaPath,
+      ];
       const retries = this.config.retries ?? 0;
       for (let attempt = 0; ; attempt++) {
+        // A transient exit may still leave a complete-looking response on disk.
+        const outputPath = join(runRoot, `output-${attempt}.json`);
         try {
-          await this.runner.run(command, args, runRoot, prompt, environment,
+          await this.runner.run(command, [...args, '--output-last-message', outputPath, '-'], runRoot, prompt, environment,
             { ...options, timeoutMs: options.timeoutMs ?? this.config.timeoutMs ?? 120_000 });
-          break;
         } catch (error) {
           if (!(error instanceof SemanticProviderError) || !error.retryable || attempt >= retries || options.signal?.aborted) throw error;
+          continue;
         }
+        return await readCodexOutput(outputPath, source);
       }
-      checkSemanticBytes('output', (await stat(outputPath)).size, semanticOutputBytes);
-      const rawModelOutput = await readFile(outputPath, 'utf8');
-      let parsed: unknown;
-      try { parsed = JSON.parse(rawModelOutput); }
-      catch { throw invalidOutput('malformed-json', 'Semantic output is not valid JSON'); }
-      assertSemanticOutput(parsed, source);
-      return { parsed, rawModelOutput };
     } finally {
       await rm(runRoot, { recursive: true, force: true });
     }
   }
+}
+
+async function readCodexOutput(path: string, source: SemanticSource): Promise<SemanticExtractionResult> {
+  const file = await lstat(path).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  if (!file?.isFile()) throw invalidOutput('invalid-envelope', 'Missing regular semantic output file');
+  checkSemanticBytes('output', file.size, semanticOutputBytes);
+  const rawModelOutput = await readFile(path, 'utf8');
+  let parsed: unknown;
+  try { parsed = JSON.parse(rawModelOutput); }
+  catch { throw invalidOutput('malformed-json', 'Semantic output is not valid JSON'); }
+  assertGeneratedOutput(parsed, source);
+  return { parsed, rawModelOutput };
 }
 
 export class SemanticHydrator {
@@ -356,7 +363,8 @@ export class SemanticHydrator {
       const provenance = [
         {
           path: source.path,
-          ...item.citation,
+          startLine: item.citation.startLine,
+          endLine: item.citation.endLine,
           digest: source.digest,
           commitSha: context.commitSha,
         },

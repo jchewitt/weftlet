@@ -245,13 +245,26 @@ kind that conflicts with its path.
 | Subtype | What to check locally |
 | --- | --- |
 | `malformed-json`, `invalid-envelope` | JSON decoding or an incomplete or unsuccessful provider protocol response. Check structured output support. |
-| `schema-violation` | Required top-level structure or the module's raw output type. |
+| `schema-violation` | Required or unexpected top-level fields, or the module's raw output type. |
 | `invalid-assertion` | Subject, object, predicate or confidence. Node IDs and labels must be nonblank and at most 1,000 UTF-16 code units. |
 | `invalid-citation` | Integer source lines, inclusive and one-based, with the end at or after the start. |
 | `invalid-repository-node` | Use `repositoryFileNode` for physical files. A verification script can be a Component, a test can be Evidence, and a Markdown report is a Document. A relationship role never determines file kind. |
 | `invalid-diagnostic` | Diagnostic kind, reason, or related node IDs. Each ID must occur in the assertions after document normalization. |
 | `invalid-mapping` | The optional unresolved mapping list must contain nonblank strings of at most 1,000 UTF-16 code units. |
 | `source-size-limit`, `output-size-limit`, `item-limit` | Compare `observedBytes` with `limitBytes` or `observedItems` with `limitItems`. A stopped stream reports bytes seen through the first overflow. The 2 MiB response limit is independent of the input document budget. |
+
+Built-in CLI responses must contain only `assertions`, `oml` and `diagnostics`.
+Use an empty array when there are no diagnostics. Modules may omit diagnostics
+and provide `unresolvedMappings`. Keep citations to `startLine` and `endLine`.
+Weftlet supplies the source path, commit and digest. Unexpected keys are never
+echoed in a rejection. A successful Codex exit without a regular response file
+reports `invalid-envelope`. Each permitted retry must produce its own response.
+
+A cache check compares the cited paths and commits with the artifact's original
+source, so a stable-ID rename can still reuse valid evidence. Inconsistent
+provenance or undeclared fields on cached semantic nodes or spans block reuse.
+The toolkit retains those artifacts for inspection and stops before automatically
+spending another model call on that source.
 
 The optional `assertionIndex`, `diagnosticIndex`, `relatedNodeIndex` and
 `mappingIndex` are zero-based positions in the response. They are separate

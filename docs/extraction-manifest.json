@@ -437,21 +437,21 @@
       "destinationPath": "src/extraction/semantic-citations.ts",
       "sourceSha256": "226ebb77133a04b8f14b4aa52d4dac522aaff0f07e963ea82ebbb820c5d84fbe",
       "modified": true,
-      "destinationSha256": "ed45ca16c21046e5f1f22462ac4d91d72a028190141b0e73ee800290154da462"
+      "destinationSha256": "1b184c7048d746b7420164a854a397d33d02c72320421a41ad098e28d75a80a2"
     },
     {
       "sourcePath": "tools/context-graph/src/semantic.test.ts",
       "destinationPath": "src/extraction/semantic.test.ts",
       "sourceSha256": "908fe8166dd63f499c28b2c4d20db2e0110b453f66421b2154461287c2d94dac",
       "modified": true,
-      "destinationSha256": "d03983dfafc2312086d8aacb2790c059d0ab837ee1acffca3c64645ded8b448b"
+      "destinationSha256": "b87e93618a77b04e90a6928bc21b0d8443e61f300844f00e132a5ef27529130b"
     },
     {
       "sourcePath": "tools/context-graph/src/semantic.ts",
       "destinationPath": "src/extraction/semantic.ts",
       "sourceSha256": "1a41fb3fc5a9508c76be59d1c50b74d70ec96411fcbb7f63b0e098c1813d8473",
       "modified": true,
-      "destinationSha256": "6e6e9c5fd48bcbccce9a41afc9c775297d8409ea6f2d3f3f88876e1b5ce46c54"
+      "destinationSha256": "9fbc9e29fa9373ef3e7e51c7fe9624d72a43e86890d030949519916cb66d3ae6"
     },
     {
       "sourcePath": "tools/context-graph/src/snapshot-checks.test.ts",

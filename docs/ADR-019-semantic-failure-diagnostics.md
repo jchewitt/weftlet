@@ -65,6 +65,12 @@ unresolved mappings under the existing module contract. A schema-valid result
 can fail a runtime check. Reclassifying or deleting an assertion to make it pass
 would hide the lost evidence.
 
+Validate the closed response structure for all built-in adapters. Use a
+distinct Codex response path for each permitted attempt, clean up staged
+inputs even on setup failure and require a regular output file. The toolkit
+constructs provenance from committed source metadata and validated line
+numbers. Cached spans must agree with their original source before reuse.
+
 ## Source correlation and timeout meaning
 
 A domain-separated SHA-256 of repository ID and stable semantic ID gives each source an opaque

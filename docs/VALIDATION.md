@@ -4367,3 +4367,12 @@ summary and JSON stderr, withheld private values and verified prior snapshot
 preservation. These public fixtures reproduce possible rejection paths. The
 original private response was unavailable. No live model or private hydration
 was run. [Diagnostic guide](PROVIDERS.md#diagnose-rejected-output)
+
+Four additional controlled Codex cases compared both releases with the patch.
+A successful exit with no output file used to report a generic provider
+failure. If a prior transient exit had written a response, a later empty
+success could instead reuse that failed attempt's bytes. Both now report
+`invalid-envelope`. A diagnostic citation containing an extra path previously
+overrode the source path. It now fails with `invalid-citation`. Omitting
+`diagnostics` from a built-in response now fails with `schema-violation`.
+These cases use synthetic output. They do not identify the original cause.

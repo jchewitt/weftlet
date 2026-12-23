@@ -27,7 +27,8 @@ export function assertSemanticCitation(
   lineCount: number,
   location: { assertionIndex: number } | { diagnosticIndex: number },
 ): void {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).some(key => key !== 'startLine' && key !== 'endLine'))
     throw invalidOutput('invalid-citation', 'Invalid semantic citation', { ...location, field: 'citation' });
   const { startLine, endLine } = value as { startLine?: unknown; endLine?: unknown };
   if (typeof startLine !== 'number' || !Number.isInteger(startLine) || startLine < 1 || startLine > lineCount)
