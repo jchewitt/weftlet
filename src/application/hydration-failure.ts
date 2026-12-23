@@ -40,9 +40,15 @@ export function semanticFailureCode(error: unknown, phase: SemanticHydrationPhas
   if (signal?.aborted && (error === signal.reason ||
     (error instanceof Error && error.name === 'AbortError') ||
     (phase === 'semantic-extract' && !(error instanceof SemanticProviderError)))) return 'cancelled';
-  if (error instanceof SemanticProviderError &&
-    ['timeout', 'cancelled', 'unavailable', 'exit', 'invalid-output'].includes(error.code)) return error.code;
-  if (error instanceof SemanticPolicyError && ['unresolved', 'low-confidence'].includes(error.code)) return error.code;
+  // A module can expose an accessor. Return exactly the primitive that passed the allowlist.
+  if (error instanceof SemanticProviderError) {
+    const code = error.code;
+    if (['timeout', 'cancelled', 'unavailable', 'exit', 'invalid-output'].includes(code)) return code;
+  }
+  if (error instanceof SemanticPolicyError) {
+    const code = error.code;
+    if (['unresolved', 'low-confidence'].includes(code)) return code;
+  }
   if (phase === 'semantic-cache-read' || phase === 'semantic-cache-write') return 'cache-failure';
   return phase === 'semantic-validate' ? 'invalid-output' : 'provider-failure';
 }

@@ -461,10 +461,13 @@ it('reports the initiating Codex rejection after 18 cache hits and two synchrono
 it('ignores provider-supplied detail lookalikes, including arbitrary field names and indexes', async () => {
   const f = await fixture(['a']);
   const payload = { subtype: 'PRIVATE', field: 'PRIVATE', assertionIndex: 'PRIVATE', details: { field: 'PRIVATE' } };
+  let reads = 0;
   const error = await failure(application(f, async () => {
-    throw Object.assign(new SemanticProviderError('invalid-output', 'PRIVATE'), payload);
+    const rejection = Object.assign(new SemanticProviderError('invalid-output', 'PRIVATE'), payload);
+    throw Object.defineProperty(rejection, 'code', { get: () => ++reads === 1 ? 'invalid-output' : 'PRIVATE' });
   }).hydrator.hydrate(run));
   expect(error.report.code).toBe('invalid-output');
+  expect(reads).toBe(1);
   expect(error.report.subtype).toBeUndefined();
   expect(error.message + JSON.stringify(error)).not.toContain('PRIVATE');
 });

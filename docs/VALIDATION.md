@@ -4345,6 +4345,15 @@ compared across extraction, semantic scheduling, hydration failure reporting
 and the graph read client were identical. The local semantic stage runs before
 hosted publication. Older generic errors cannot identify the failed check.
 
+A separate offline probe supplied 13 deterministic responses to the published
+0.17.2 and 0.18.0 Codex adapters and the candidate. Both releases agreed on
+every result. Nine distinct cases produced the same extraction-phase
+`invalid-output` code. A reversed citation instead produced `provider-failure`.
+Unknown diagnostic links and low confidence failed during semantic validation.
+The candidate distinguished the nine rejection paths and corrected citation
+classification. All three runs supplied identical prompts and schemas and
+produced the same complete artifact for the valid input.
+
 A deterministic public fixture hydrated 21 committed documents, updated three
 and injected a schema-valid file-kind mismatch through the Codex output file.
 With concurrency three and zero retries, the report identified the failing
