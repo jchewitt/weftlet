@@ -108,7 +108,7 @@
       "destinationPath": "package.json",
       "sourceSha256": "a575dbb2fed8c554b95e8e9b3e03a0c21cab1be7249860bbebc18e046b2ff78d",
       "modified": true,
-      "destinationSha256": "0bb2d9a2a2f84724c77a245b2f583eedd25184a0f192c9dd9e8aadbcc1788fb8"
+      "destinationSha256": "545989a5b20f2796200440ac02f3696b6dedab0fab978f1b39da5e92a9f94af4"
     },
     {
       "sourcePath": "tools/context-graph/packages/core/LICENSE",
@@ -430,28 +430,28 @@
       "destinationPath": "src/extraction/semantic-citations.test.ts",
       "sourceSha256": "b36fc8d447c3df48e733dce981929d23c779ba198322f87fb0aaedf02e17008a",
       "modified": true,
-      "destinationSha256": "30f963faa45cd3747c132f303bb4b82ebf744ee1affc8a50da08edbde335f154"
+      "destinationSha256": "5ade9438718888b76d0e0415900b6995a858fcd2672751ff024885c4b6372b12"
     },
     {
       "sourcePath": "tools/context-graph/src/semantic-citations.ts",
       "destinationPath": "src/extraction/semantic-citations.ts",
       "sourceSha256": "226ebb77133a04b8f14b4aa52d4dac522aaff0f07e963ea82ebbb820c5d84fbe",
-      "modified": false,
-      "destinationSha256": "226ebb77133a04b8f14b4aa52d4dac522aaff0f07e963ea82ebbb820c5d84fbe"
+      "modified": true,
+      "destinationSha256": "1b184c7048d746b7420164a854a397d33d02c72320421a41ad098e28d75a80a2"
     },
     {
       "sourcePath": "tools/context-graph/src/semantic.test.ts",
       "destinationPath": "src/extraction/semantic.test.ts",
       "sourceSha256": "908fe8166dd63f499c28b2c4d20db2e0110b453f66421b2154461287c2d94dac",
       "modified": true,
-      "destinationSha256": "94c79552f70a891888a6df342fde4cd0ac097344f779f9339c3cb3140a3729a6"
+      "destinationSha256": "b87e93618a77b04e90a6928bc21b0d8443e61f300844f00e132a5ef27529130b"
     },
     {
       "sourcePath": "tools/context-graph/src/semantic.ts",
       "destinationPath": "src/extraction/semantic.ts",
       "sourceSha256": "1a41fb3fc5a9508c76be59d1c50b74d70ec96411fcbb7f63b0e098c1813d8473",
       "modified": true,
-      "destinationSha256": "5d0052f78912442bc3a3f329a9c076445a72553185c023b7fddc5d8facad89fb"
+      "destinationSha256": "9fbc9e29fa9373ef3e7e51c7fe9624d72a43e86890d030949519916cb66d3ae6"
     },
     {
       "sourcePath": "tools/context-graph/src/snapshot-checks.test.ts",
@@ -581,6 +581,7 @@
     ".changeset/README.md",
     ".changeset/config.json",
     ".changeset/release-plan.json",
+    ".changeset/semantic-rejection-details.md",
     ".github/workflows/check.yml",
     ".github/workflows/fuseki-publication.yml",
     ".github/workflows/publish.yml",
@@ -1213,7 +1214,10 @@
     "src/extraction/semantic-process.test.ts",
     "src/extraction/semantic-process.ts",
     "src/extraction/semantic-prompt.ts",
+    "src/extraction/semantic-rejection.test.ts",
+    "src/extraction/semantic-rejection.ts",
     "src/extraction/semantic-sources.ts",
+    "src/extraction/semantic-validation.ts",
     "src/extraction/setup-provider.test.ts",
     "src/extraction/setup-provider.ts",
     "src/extraction/static-calls.ts",

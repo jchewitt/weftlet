@@ -43,7 +43,7 @@ jobs:
       - name: Exact-owner intent retrieval, coverage and citation path portability
         run: pnpm exec vitest run tests/owner-intent.test.ts src/graph/owner-intent.test.ts
       - name: Canonical semantic file contract and immutable failure recovery
-        run: pnpm exec vitest run tests/canonical-semantic-files.test.ts
+        run: pnpm exec vitest run tests/canonical-semantic-files.test.ts src/extraction/semantic-rejection.test.ts
       - name: Independent Claude and OpenCode provider lifecycles
         run: pnpm exec vitest run src/extraction/claude.test.ts tests/claude-consumer.test.ts src/extraction/opencode.test.ts tests/opencode-consumer.test.ts src/interfaces/init.test.ts
       - name: Project skill/MCP setup and preservation

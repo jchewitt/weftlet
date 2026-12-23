@@ -38,12 +38,16 @@ export function reusableArtifact(value: unknown, key: string, source: SemanticSo
     typeof value.oml !== 'string' || typeof value.rawModelOutput !== 'string' ||
     typeof value.outputDigest !== 'string') return false;
   const lineCount = source.content.split('\n').length;
-  const span = (item: unknown) => record(item) && typeof item.path === 'string' &&
-    item.digest === source.digest && typeof item.commitSha === 'string' &&
+  // Match the producing source, even after a stable-ID rename or a later commit.
+  const { path, commitSha } = value.source;
+  const span = (item: unknown) => record(item) && item.path === path &&
+    item.digest === source.digest && item.commitSha === commitSha &&
+    Object.keys(item).every(key => ['path', 'digest', 'commitSha', 'startLine', 'endLine'].includes(key)) &&
     Number.isInteger(item.startLine) && Number.isInteger(item.endLine) &&
     Number(item.startLine) >= 1 && Number(item.endLine) >= Number(item.startLine) && Number(item.endLine) <= lineCount;
   const node = (item: unknown) => record(item) && typeof item.id === 'string' && item.id.length > 0 &&
     typeof item.kind === 'string' && typeof item.label === 'string' &&
+    Object.keys(item).every(key => ['id', 'kind', 'label'].includes(key)) &&
     isCanonicalRepositoryNode(item as unknown as GraphNode);
   if (!span(value.source) || !value.facts.every((fact) => record(fact) && typeof fact.id === 'string' &&
     node(fact.subject) && node(fact.object) && typeof fact.predicate === 'string' && span(fact.provenance) &&

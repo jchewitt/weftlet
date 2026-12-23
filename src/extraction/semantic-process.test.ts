@@ -1,3 +1,4 @@
+import { semanticRejection } from './semantic-rejection.js';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,10 @@ it('captures bounded UTF-8 stdout, rejects overflow and terminates stalled struc
   const run = (script: string, limit = 32, options = {}) => captureSemanticProcess(process.execPath,
     ['-e', script], tmpdir(), 'PRIVATE PROMPT', {}, limit, options);
   expect(await run('process.stdout.write(Buffer.from([0xe2])); setTimeout(()=>process.stdout.end(Buffer.from([0x82,0xac])),10)')).toBe('€');
-  await expect(run('process.stdout.write("x".repeat(1000)); setInterval(()=>{},1000)')).rejects.toMatchObject({ code: 'invalid-output' });
+  const overflow = await run('process.stdout.write("x".repeat(1000)); setInterval(()=>{},1000)').catch(e => e);
+  expect(overflow).toMatchObject({ code: 'invalid-output' });
+  expect(semanticRejection(overflow)).toMatchObject({ subtype: 'output-size-limit', limitBytes: 32 });
+  expect(semanticRejection(overflow)?.observedBytes).toBeGreaterThan(32);
   await expect(run('process.stderr.write("PRIVATE SECRET"); process.exit(1)')).rejects.toThrow('status 1');
   await expect(run('setInterval(()=>{},1000)', 32, { timeoutMs: 50 })).rejects.toMatchObject({ code: 'timeout' });
   await expect(run('process.stdout.write("must-not-run")', 32, { signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'cancelled' });
