@@ -241,7 +241,7 @@
       "destinationPath": "src/interfaces/cli.ts",
       "sourceSha256": "c68f5f35a5325cc03811b0d4ffb6d58c31a9b4e6115fcb2c5e4fda9560a34714",
       "modified": true,
-      "destinationSha256": "f789ab39089589ab7832fde154cfbbc8793f3caa952119788eea6d7d3a11f6e0"
+      "destinationSha256": "00b457658440aff8a8690ce8e18b7783a961e8ffcbab0688ab49e5401f1865a2"
     },
     {
       "sourcePath": "tools/context-graph/src/config.test.ts",
@@ -318,7 +318,7 @@
       "destinationPath": "src/application/hydrator.ts",
       "sourceSha256": "bb41c5b53b26da10274d8b967b99c78ff12b485df16bfc66445252e35c94fb9d",
       "modified": true,
-      "destinationSha256": "482a8b3cb191273c9f37e66a16ceef5380fef2b1b8d9c89f1b6a83af2b49d393"
+      "destinationSha256": "501da1978eeb3ab08b3b39a12c11ff6f224b8bc64ae9622feb8a2b240408e611"
     },
     {
       "sourcePath": "tools/context-graph/src/index.ts",
@@ -486,7 +486,7 @@
       "destinationPath": "src/storage/storage.ts",
       "sourceSha256": "9e38af8e34dc84ccaed5322b37b485e60706c68542271926228fb6d4af3d1f71",
       "modified": true,
-      "destinationSha256": "6c63057830bcc29111392f166be71816687f3ed3254e30b2435fe06b7f778b6f"
+      "destinationSha256": "69d17dacabdcef90a1af13494e71f71f4a97cdf4b53a3f2da4d18214069a4818"
     },
     {
       "sourcePath": "tools/context-graph/src/telemetry.test.ts",
@@ -581,6 +581,7 @@
     ".changeset/README.md",
     ".changeset/config.json",
     ".changeset/release-plan.json",
+    ".changeset/scope-retirement.md",
     ".github/workflows/check.yml",
     ".github/workflows/fuseki-publication.yml",
     ".github/workflows/publish.yml",
@@ -738,6 +739,7 @@
     "docs/guides/PROJECT-GUIDE.md",
     "docs/guides/PROJECT-SETUP.md",
     "docs/guides/SNAPSHOT-DELIVERY.md",
+    "docs/guides/STORAGE-LIFECYCLE.md",
     "docs/licenses/REVIEW.md",
     "docs/licenses/lru-cache-11.5.3-BlueOak.md",
     "docs/licenses/negotiate-1.0.1-BSD.txt",
@@ -1056,6 +1058,7 @@
     "scripts/storage-study/full-volume.ts",
     "scripts/storage-study/history-plateau.ts",
     "scripts/storage-study/index-sharing.ts",
+    "scripts/storage-study/lifecycle.ts",
     "scripts/storage-study/migration-delivery.ts",
     "scripts/storage-study/native-allocation.ps1",
     "scripts/storage-study/native-allocation.ts",
@@ -1114,6 +1117,7 @@
     "src/application/overlay.ts",
     "src/application/reader-pool.test.ts",
     "src/application/reader-pool.ts",
+    "src/application/reconstruction.ts",
     "src/application/recovery/operations.ts",
     "src/application/retention/inputs.ts",
     "src/application/retention/maintenance.ts",
@@ -1321,9 +1325,11 @@
     "src/interfaces/graph-paths.test.ts",
     "src/interfaces/graph-paths.ts",
     "src/interfaces/graph-query-args.ts",
+    "src/interfaces/hosted-history.ts",
     "src/interfaces/hosted-publication.ts",
     "src/interfaces/hosted-read-mcp.ts",
     "src/interfaces/hosted-serve.ts",
+    "src/interfaces/hosted-settings.ts",
     "src/interfaces/hydration-failure.test.ts",
     "src/interfaces/hydration-plan.test.ts",
     "src/interfaces/identity-preflight.test.ts",
@@ -1392,6 +1398,7 @@
     "src/storage/mapping-proposals.ts",
     "src/storage/recovery/apply.ts",
     "src/storage/recovery/archive.ts",
+    "src/storage/recovery/comparison.ts",
     "src/storage/recovery/control-review.ts",
     "src/storage/recovery/format.ts",
     "src/storage/recovery/journal-events.ts",
@@ -1419,6 +1426,8 @@
     "src/storage/retention/policy.ts",
     "src/storage/retention/prepared.ts",
     "src/storage/retention/references.ts",
+    "src/storage/retention/scope-lifecycle.ts",
+    "src/storage/retention/scope-report.ts",
     "src/storage/retention/shared-index-retirement.ts",
     "src/storage/retention/shared-index-witness.ts",
     "src/storage/shared-scip.ts",

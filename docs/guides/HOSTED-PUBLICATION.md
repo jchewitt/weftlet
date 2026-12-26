@@ -45,4 +45,36 @@ If staging fails while holding a writer lease, the publisher reports the phase, 
 
 After interruption or a low-space refusal, restore host capacity and retry the identical input and expected revision. The import reuses verified checkpoints. An unchanged replay of a completed transition returns its original receipt. A competing head change requires checking which deployment won and choosing whether to proceed with the new head. The manifest digest authenticates the bundle bytes relative to your trusted deployment record. The evidence digest identifies the indexed generation. The revision identifies the transition for this repository and scope.
 
-Start the installed reader for the published scope and connect your browser and MCP client. [Serve a saved graph from Fuseki](HOSTED-FUSEKI.md). The bundle reader can also use the original producer export. The public recovery and retention procedures run from the Weftlet source checkout. [Serve a verified bundle](../VIEWER.md#serve-ci-evidence-from-another-machine) · [Hosted implementation and qualification](../SELF-HOSTED-GRAPH-PLAN.md)
+Start the installed reader for the published scope and connect your browser and MCP client. [Serve a saved graph from Fuseki](HOSTED-FUSEKI.md). The bundle reader can also use the original producer export. The source checkout includes offline backup and restore tooling. [Serve a verified bundle](../VIEWER.md#serve-ci-evidence-from-another-machine) · [Hosted implementation and qualification](../SELF-HOSTED-GRAPH-PLAN.md)
+
+## Maintain a shared dataset
+
+**Candidate after 0.18.2.** The installed CLI exposes logical history maintenance for a dedicated Weftlet dataset. Use an operator account on the database host with the same private publisher settings, including the actual TDB2 volume. The configured repository and scope verify a live published revision. **The history policy covers every repository and every scope in this dataset.** Only a trusted dataset administrator should perform this operation.
+
+### Online review and expiration
+
+Start with `{"mode":"indefinite"}` in `hosted-history.json` for an inventory. For a bounded policy, use a separate file containing e.g. `{"mode":"target","maxBytes":10737418240}`. Run preview again after editing.
+
+```sh
+weftlet hosted history preview --settings publisher.json --policy hosted-history.json > review.json
+```
+
+Review `preview.generations`, `blockers`, `selected`, `protectedBytes`, `remainingBytes`, `overTargetBytes`, disk reserve and the exact plan ID. The target counts published RDF term bytes. Each generation retains its named edges, membership and search data. Shared proof bodies count once and become reclaimable only after their final reference. Publication records, partial imports, TDB2 indexes, transaction pages, backups and filesystem allocation have separate costs. This inventory can be expensive. If a query times out, stop and diagnose before any application.
+
+After checking backups and authorizing all listed retirements, supply the reviewed ID from the same target policy.
+
+```sh
+weftlet hosted history apply --settings publisher.json --policy hosted-history.json \
+  --dataset-wide --expect-plan "$REVIEWED_PLAN_ID"
+```
+
+The command calculates a new preview, checks the review digest and rechecks free space and anchor revision before each retirement. Current heads, rollback generations, pinned evidence, live leases and unregistered history stay protected. Readers can remain online. Pause writers to avoid contention. The database checks retirement eligibility transactionally. Earlier retirements can complete before a later one is blocked. Preserve receipts and preview again after interruption or any state change. A low-space veto can block even logical removal because updates need working space. Unfinished imports require separate recovery.
+
+### Physical capacity and downtime
+
+TDB2 can allocate **more** disk while removing generations. Record actual volume free bytes and physical allocation before, during and after import, retirement and compaction. Track completed generations and failed staging separately. Estimate the next peak from the largest measured overlapping growth, plus the journal, concurrent workloads and recovery reserve. For example, a 54 GiB live database with a measured 14 GiB peak increase and a 6 GiB emergency reserve needs at least 74 GiB before any same-volume backup or compaction overlap. Substitute your own measurements. A past compacted size alone cannot predict the next peak.
+
+1. **While online**, watch free space and check `hosted status` against the expected revision. Through authenticated MCP, fetch a known saved fact and compare its ID, citation and snapshot digest. Use a second protected historical proof when serving history. Repeat after restart. Container liveness alone says nothing about authorization or query results.
+2. **Offline**, pause jobs, drain readers and stop Fuseki. Use the pinned [source checkout backup and restore procedure](https://github.com/jchewitt/weftlet/tree/main/scripts/agent-read-study#back-up-and-recover-a-private-hosted-dataset). Keep the trusted N-Quads digest and configuration off-volume. Prove a restore in a fresh directory, reconnect a private reader and compare current and protected historical evidence before replacing anything.
+3. For compaction use Jena 5.6.0's `tdb2.tdbcompact --loc=/path/to/tdb` on an exclusively owned stopped database with space for old and new data. Keep the previous generation and verified independent backup through checks. Reclaim the old allocation only through a reviewed Jena maintenance or verified volume replacement procedure. The disposable benchmark uses `--deleteOld` to measure settlement. Keep that shortcut out of production rehearsal.
+4. On disk exhaustion pause writes, add space or restore onto a larger volume. Preserve the database and journal, check the last acknowledged revision and query a known proof. Inspect outstanding imports and publication receipts before resuming the same verified bundle with the original head precondition. A timeout can leave a committed transaction. Never patch TDB2 data files or clear an unknown lease to make room.

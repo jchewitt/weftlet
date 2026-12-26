@@ -49,7 +49,7 @@ export async function planComparison(options: Options) {
       !scan.objects.some(o => o.path === 'lease.json' && o.kind === 'file') ||
       scan.objects.some(o => !o.physicalIdentity?.startsWith(dir.dev + ':') ||
         !(o.kind === 'directory' || o.kind === 'file' && o.linkCount === 1) ||
-        o.path.toLowerCase().split('/').includes(controlName) || /\/lease\.json$/i.test(o.path)))
+        o.path.toLowerCase().split('/').includes(controlName) || (o.path !== 'lease.json' && /(?:^|\/)lease\.json$/i.test(o.path))))
     throw Error('Unsafe or incomplete comparison workspace inventory');
   await owner.verify();
   const plan = { kind: 'comparison-quarantine', schemaVersion: 1, root: owner.root, rootId: owner.rootId,

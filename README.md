@@ -113,6 +113,7 @@ source material for documentation updates:
 
 - [End-to-end project guide](docs/guides/PROJECT-GUIDE.md) and [public demo tutorial](docs/tutorials/DOCUMENT-SEARCH.md).
 - [Skills and MCP](docs/guides/AGENTS.md), [assisted setup](docs/guides/ASSISTED-SETUP.md), and [GitHub Actions/CI](docs/guides/CI.md).
+- [Developer, producer and hosted storage](docs/guides/STORAGE-LIFECYCLE.md)
 - [Evidence and authority decisions](docs/guides/EVIDENCE-DECISIONS.md), [snapshot delivery](docs/guides/SNAPSHOT-DELIVERY.md), and [retention reviews](docs/guides/CACHE-RETENTION.md).
 - [All repository documentation](docs/README.md), [release history](docs/RELEASES.md), [validation](docs/VALIDATION.md), and [roadmap](docs/ROADMAP.md).
 

@@ -335,6 +335,15 @@ it('requires offline review and quarantines only an unchanged abandoned comparis
   await writeFile(join(root, lease), abandoned);
   await expect(planComparison({ ...options, destination: workspace })).rejects.toThrow(/outside/);
   await expect(planComparison({ ...options, lease: '../' + lease })).rejects.toThrow(/relative/);
+  const alias = join(workspace, 'LEASE.JSON');
+  const distinct = await writeFile(alias, abandoned, { flag: 'wx' }).then(() => true, error => {
+    if (error.code === 'EEXIST') return false;
+    throw error;
+  });
+  if (distinct) {
+    await expect(planComparison(options)).rejects.toThrow(/Unsafe/);
+    await unlink(alias);
+  }
   const plan = await planComparison(options);
   const apply = { ...options, expectedPlan: plan.planId, acknowledgeQuiescence: true };
   await expect(quarantineComparison({ ...apply, acknowledgeQuiescence: false })).rejects.toThrow(/quiescence/);

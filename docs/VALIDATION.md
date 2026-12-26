@@ -1,5 +1,52 @@
 # Validation evidence
 
+## Storage lifecycle candidate after 0.18.2
+
+Public fixtures on Linux, Node 24.19.0 and pnpm 10.18.2. The frozen install and build passed. Across 18 focused storage, retention, inspection, delivery, coordination and recovery suites, 158 tests passed with the native Windows open-writer check skipped. A second run of clean comparison, retention maintenance and snapshot lifecycle passed all 25 tests after hardening reconstruction against an existing file with altered facts and an unchanged manifest. Architecture checks passed with advisory findings. No consumer cache, private dataset, model service or credentials were used.
+
+### Repeated local publication
+
+From the source checkout, run `WEFTLET_SNAPSHOT_FORMAT=brotli-v1 pnpm exec tsx scripts/storage-study/lifecycle.ts 800 100`, replacing 800 with 0 or 80 for the smaller fixtures. These measurements exercise the established 0.18.2 local policy path in three separate caches. Each started with a 103-byte managed root descriptor (4,096 allocated bytes), excluding package installation. Each used one declared scope, a zero history target to select every eligible generation, shared SCIP storage, companion retirement and one independent clean comparison on the last revision. A zero target deliberately exposes the protected floor.
+
+Each run made 101 real commits with real SCIP, strict validation and a saved-graph read after every maintenance cycle. The initial six extractions used a deterministic fixture provider. All 100 successors reused six artifacts each. Changes alternate between validation notes and generated TypeScript. Every notes-only change produced a separate snapshot and reused the same index digest. Each maintained cache held two snapshots after the first successor, with one shared index blob after notes changes or two after code changes. All three final independent comparisons passed. Table values are file bytes. The last column is the highest allocation sampled immediately before maintenance through that revision.
+
+| Facts | Revision | Logical total | Allocated total | Snapshot lengths | SCIP blob lengths | Highest pre-maintenance sample |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 552 | 0 | 107,894 | 131,072 | 51,029 | 37,281 | 131,072 |
+| 552 | 10 | 211,046 | 270,336 | 101,368 | 74,565 | 319,488 |
+| 552 | 50 | 271,345 | 434,176 | 101,304 | 74,568 | 483,328 |
+| 552 | 100 | 350,900 | 643,072 | 101,770 | 74,571 | 692,224 |
+| 792 | 0 | 176,062 | 196,608 | 75,736 | 80,742 | 196,608 |
+| 792 | 10 | 348,178 | 401,408 | 151,578 | 161,487 | 475,136 |
+| 792 | 50 | 407,760 | 565,248 | 150,797 | 161,490 | 638,976 |
+| 792 | 100 | 487,543 | 774,144 | 151,491 | 161,493 | 847,872 |
+| 2952 | 0 | 824,714 | 847,872 | 325,815 | 479,315 | 847,872 |
+| 2952 | 10 | 1,643,558 | 1,703,936 | 649,793 | 958,633 | 2,027,520 |
+| 2952 | 50 | 1,706,028 | 1,867,776 | 651,820 | 958,636 | 2,191,360 |
+| 2952 | 100 | 1,782,664 | 2,076,672 | 649,263 | 958,639 | 2,400,256 |
+
+| Facts | Median prepare + maintain | Median full head read | Process CPU | Process max RSS | Wall time |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 552 | 358 ms | 24 ms | 176 s | 690 MiB | 305 s |
+| 792 | 472 ms | 31 ms | 244 s | 760 MiB | 376 s |
+| 2,952 | 1,300 ms | 109 ms | 812 s | 949 MiB | 849 s |
+
+The synthetic runs overlapped on a shared host. CPU and RSS measure the parent only. Full head reads measure graph loading. For bounded query times see the separate [compact reader comparison](guides/COMPACT-SNAPSHOTS.md). Allocation sums regular file blocks. Within-operation peaks, directories, recovery reserve and installation size require separate measurement. Graph and index lengths levelled off. Other files, including maintenance journals, continued to grow. On the 2,952-fact fixture, logical bytes outside snapshots and blobs rose from 35,132 at revision 10 to 174,762 at revision 100. This leaves durable metadata retention open. These fixtures are much smaller than a full production monorepo.
+
+Separate regressions cover PR closure, worktree removal, active readers, pins, changed and recreated bookmarks, grace boundaries, interrupted writes, insufficient estimated reserve, real killed coordination owners, unchanged quarantine, cache-only reconstruction, missing artifacts and preserved current evidence. Multiple simultaneous development teams and sustained PR throughput need additional scale runs.
+
+### Five hosted publications
+
+Ran `FUSEKI_JAR=/path/to/jena-fuseki-server-5.6.0.jar WEFTLET_BROWSER_EXECUTABLE=/usr/bin/chromium bash scripts/agent-read-study/run.sh --budget-volume` against a fresh private loopback TDB2 database. The installed-command handler ran in the source test with real queries, a changed review, a simulated impossible reserve and actual retirement. Two scopes shared one current generation. Independent RDF term counting matched. Logical review protected the current, rollback and pinned generations while retiring two others.
+
+| Phase | Published term bytes | Allocated TDB2 bytes |
+| --- | ---: | ---: |
+| Five generations | 4,392,693 | 22,884,352 |
+| Three retained | 2,981,581 | 29,962,240 |
+| Offline compaction | 2,981,581 | 5,541,888 |
+
+A live backup was refused. Offline dump and restore into a new database recovered all 15,206 public quads from a 276,809-byte gzip archive. The restarted reader retained the expected proof, protected history and logical total. This measures a disposable database with old files removed during compaction. Production backups and retained old directories require additional space. Full-volume fault injection, large authenticated deployments, many concurrent scopes, and production capacity targets remain unverified.
+
 ## 0.18.2 file classification release verification
 
 The [trusted release](https://github.com/jchewitt/weftlet/actions/runs/51266121379) published both packages and dispatched the documentation update. Both release tags resolve to `1db3333fecb807134bdaaa2365b479215a067947`. The npm downloads matched the prepared archives byte for byte and by SHA-512. [Extraction change](https://github.com/jchewitt/weftlet/pull/173) · [Mixed rollup regression](https://github.com/jchewitt/weftlet/pull/175) · [Version PR](https://github.com/jchewitt/weftlet/pull/174)

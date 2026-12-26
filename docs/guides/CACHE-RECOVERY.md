@@ -85,3 +85,18 @@ prepare plan** before any further removal; recovery is not deletion authorizatio
 For normal cleanup, see [reviewed history removal](CACHE-REMOVAL.md). For the planned
 configurable retention target and upgrades of oversized existing caches, see the
 [storage plan](../CACHE-RETENTION-PLAN.md#existing-cache-upgrades).
+
+## Quarantine a stopped comparison workspace
+
+**Candidate after 0.18.2.** Resolve control blockers through the reviewed procedure above first. A separate `work/compare-XXXXXX/lease.json` belongs to one comparison or reconstruction. Establish exclusive ownership of the original local host and cache. Stop scheduled jobs and clients, verify the issuing operation against job logs and host restart history, and check process identity. A reused or inaccessible PID blocks this procedure. If the machine, owner or operation is uncertain, keep the workspace.
+
+Choose an existing private directory on the same volume outside all managed caches. Use the exact relative path from the inventory, including any profile prefix. Keep both reports outside the cache.
+
+```sh
+weftlet cache recovery comparison-plan --root "$ROOT" --lease "$LEASE" \
+  --destination "$PRIVATE_DIRECTORY" --json > comparison-plan.json
+weftlet cache recovery comparison-quarantine --root "$ROOT" --lease "$LEASE" \
+  --destination "$PRIVATE_DIRECTORY" --expect-plan "$PLAN_ID" --acknowledge-quiescence
+```
+
+Review the entire inventory, operation ID, lease digest, destination and plan ID before the second command. The operation rechecks the plan under exclusive maintenance and moves the whole workspace, including its lease, in a single rename. It rejects links, shared files, ambiguous leases and inventory changes. Quarantine preserves bytes on disk. Inspect the recorded plan and whether the workspace moved after any interruption. Never clear a lease by hand. Unknown layouts and inconsistent journals need separate investigation.
