@@ -1,3 +1,5 @@
+import { join, dirname } from 'node:path';
+import { hostedHistory } from '../../src/interfaces/hosted-history.js';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -103,7 +105,22 @@ if (phase === 'stage') {
     const repeat = await budget.maintain(target(firstLimit));
     assert.equal(repeat.preview.totalBytes, firstLimit);
     assert.deepEqual(repeat.receipts, []);
-    const second = await budget.maintain(target(0));
+    const settings = stateFile + '.settings.json';
+    const configure = (minimumAvailableBytes: number) => writeFile(settings, JSON.stringify({
+      repository, scope: 'ci', endpoint, volume: join(dirname(stateFile), 'tdb'), minimumAvailableBytes }));
+    await configure(Number.MAX_SAFE_INTEGER);
+    await writeFile(policyFile, JSON.stringify(target(0)));
+    const options = ['--settings', settings, '--policy', policyFile];
+    const apply = (id: string) => hostedHistory(['apply', ...options, '--dataset-wide', '--expect-plan', id]);
+    const blocked = await hostedHistory(['preview', ...options]);
+    assert.equal(blocked.belowReserve, true);
+    await assert.rejects(apply(blocked.planId), /floor/);
+    await configure(1);
+    await assert.rejects(apply(blocked.planId), /changed/);
+    const reviewed = await hostedHistory(['preview', ...options]);
+    const second = await apply(reviewed.planId);
+    assert.ok('receipts' in second);
+    await assert.rejects(apply(reviewed.planId), /changed/);
     assert.equal(second.receipts.length, 1);
     assert.deepEqual(second.preview.selected.map(e => e.plan.snapshot), ['C']);
     const after = await budget.maintain(target(0));

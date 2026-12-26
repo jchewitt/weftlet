@@ -1,5 +1,6 @@
 import { serveFuseki } from './hosted-serve.js';
-import { readFile } from 'node:fs/promises';
+import { readHostedSettings } from './hosted-settings.js';
+import { hostedHistory } from './hosted-history.js';
 import { parseArgs } from 'node:util';
 import { transferLimit, validDigest } from '../application/delivery/contract.js';
 import { stageFusekiBundle } from '../application/delivery/fuseki.js';
@@ -9,6 +10,10 @@ import { fusekiVolumeGuard } from '../storage/fuseki/volume.js';
 
 export async function runHostedPublication(args: readonly string[]): Promise<boolean> {
   if (args[0] !== 'hosted') return false;
+  if (args[1] === 'history') {
+    process.stdout.write(JSON.stringify(await hostedHistory(args.slice(2)), null, 2) + '\n');
+    return true;
+  }
   const publish = args[1] === 'publish';
   const serve = args[1] === 'serve';
   if (!publish && !serve && args[1] !== 'status') throw Error('Use hosted publish, hosted serve or hosted status');
@@ -18,12 +23,7 @@ export async function runHostedPublication(args: readonly string[]): Promise<boo
     options: Object.fromEntries(options.map(key => [key, { type: 'string' as const }])) });
   if (tokens.length !== Object.keys(values).length || required.some(key => !values[key]))
     throw Error(`hosted ${args[1]} requires each of ${required.map(key => '--' + key).join(', ')} exactly once`);
-  const config = JSON.parse(await readFile(values.settings!, 'utf8'));
-  if (!config || typeof config !== 'object' || Array.isArray(config) ||
-      Object.keys(config).some(key => !['endpoint', 'repository', 'scope', 'volume', 'minimumAvailableBytes'].includes(key)) ||
-      typeof config.endpoint !== 'string' || typeof config.repository !== 'string' || !config.repository.trim() ||
-      typeof config.scope !== 'string' || !config.scope.trim())
-    throw Error('Expected private Fuseki endpoint, repository and scope in hosted settings');
+  const config = await readHostedSettings(values.settings!);
   const db = new FusekiDataset(config.endpoint);
   if (serve) {
     await serveFuseki(db, config.repository, config.scope, { snapshot: values.snapshot, port: values.port, historyReaders: values['history-readers'],
