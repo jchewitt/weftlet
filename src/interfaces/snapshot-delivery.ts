@@ -4,7 +4,28 @@ import { importSnapshot } from '../application/delivery/import.js';
 export async function runSnapshotCommand(args: readonly string[], defaultConfig: () => string): Promise<boolean> {
   if (args[0] !== 'snapshot') return false;
   const operation = args[1];
-  if (operation !== 'export' && operation !== 'import') throw Error('Use snapshot export or snapshot import');
+  if (operation === 'reconstruct') {
+    const { parseArgs } = await import('node:util');
+    const { values, tokens } = parseArgs({ args: args.slice(2), tokens: true, options: {
+      config: { type: 'string' }, receipt: { type: 'string' }, 'expect-digest': { type: 'string' },
+      source: { type: 'string', multiple: true },
+    } });
+    if (tokens.length !== 2 + Number(values.config !== undefined) + (values.source?.length ?? 0) ||
+        !values.receipt || !values['expect-digest'] || !/^[0-9a-f]{64}$/.test(values['expect-digest']))
+      throw Error('snapshot reconstruct requires --receipt and --expect-digest exactly once');
+    const { createContextGraphApplication } = await import('../application/application.js');
+    const app = await createContextGraphApplication(values.config ?? defaultConfig());
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
+    try {
+      const result = await app.hydrator.reconstruct({ receipt: values.receipt, expectDigest: values['expect-digest'],
+        semanticSources: values.source, signal: controller.signal });
+      process.stdout.write(JSON.stringify(result) + '\n');
+    } finally { process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel); }
+    return true;
+  }
+  if (operation !== 'export' && operation !== 'import') throw Error('Use snapshot export, snapshot import or snapshot reconstruct');
   const flags = new Set(['--include-semantic', ...(operation === 'import' ? ['--activate', '--dry-run'] : [])]);
   const valued = new Set(['--config', '--max-bytes', ...(operation === 'export'
     ? ['--snapshot', '--output'] : ['--input', '--expect-digest', '--expect-head'])]);

@@ -1,9 +1,9 @@
-import { readFile, readdir, rename, rm, stat } from 'node:fs/promises';
+import { readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { ContextGraphHydrator } from '../src/application/hydrator.js';
 import { SemanticHydrator } from '../src/extraction/semantic.js';
-import { SemanticArtifactStore } from '../src/storage/storage.js';
+import { SemanticArtifactStore, snapshotPath } from '../src/storage/storage.js';
 import { sha256 } from '../src/infrastructure/util.js';
 import { traversalApplication, traversalFixture } from './fixtures/traversal.js';
 
@@ -164,3 +164,33 @@ it('keeps a concurrently published normal head and its evidence', async () => {
   expect(await f.store.read(f.initial.snapshot.manifest.snapshotId)).toEqual(f.initial.snapshot);
   expect(f.calls).toHaveLength(6);
 });
+
+it('rebuilds evicted logical evidence from a trusted receipt and fails closed without cached semantics', async () => {
+  const f = await fixture();
+  const compared = await f.hydrator.compareClean({ headName: 'default', ref: 'HEAD' });
+  const receipt = compared.comparison!.receiptPath;
+  const original = f.initial.snapshot.manifest;
+  const options = { receipt, expectDigest: sha256(await readFile(receipt)) };
+  const calls = f.calls.length;
+  // An existing file can lie about its content digest. Never return success for that file.
+  const path = snapshotPath(f.storage, original.snapshotId);
+  const tampered = JSON.stringify({ ...f.initial.snapshot, facts: [] });
+  await writeFile(path, tampered);
+  await expect(f.hydrator.reconstruct(options)).rejects.toThrow(/already exists/);
+  await expect(f.store.write(f.initial.snapshot, { requireAbsent: true })).rejects.toThrow(/already exists/);
+  expect(await readFile(path, 'utf8')).toEqual(tampered);
+  // Retire the fixture bookmark and materialization, preserving the durable receipt/cache.
+  await rm(join(f.storage, 'heads/default.json'));
+  await rm(join(f.storage, 'snapshots'), { recursive: true });
+  await expect(f.hydrator.reconstruct({ ...options, expectDigest: '0'.repeat(64) })).rejects.toThrow(/SHA-256/);
+  await expect(f.hydrator.reconstruct(options)).resolves.toMatchObject({ activated: false, byteExactRestore: false,
+    contentDigest: original.contentDigest, snapshotId: original.snapshotId, semanticReused: 6, semanticExtracted: 0 });
+  expect((await f.store.read(original.snapshotId))?.manifest.commitSha).toBe(original.commitSha);
+  expect(await f.store.readHead('default')).toBeUndefined();
+  await rm(join(f.storage, 'snapshots'), { recursive: true });
+  await rm(join(f.storage, 'artifacts/semantic'), { recursive: true });
+  await expect(f.hydrator.reconstruct(options)).rejects.toThrow();
+  expect(f.calls).toHaveLength(calls);
+  expect(await f.store.read(original.snapshotId)).toBeUndefined();
+  expect(await readdir(join(f.storage, 'work'))).toEqual([]);
+}, 30000);

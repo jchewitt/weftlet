@@ -1,3 +1,4 @@
+import { reconstructSnapshot, type ReconstructionOptions } from './reconstruction.js';
 import { coordinateMethods } from '../storage/coordination/managed-access.js';
 import { cacheOperationPaths } from './cache-operation.js';
 import { settleAll } from '../infrastructure/settle-all.js';
@@ -39,7 +40,7 @@ export type * from './hydration-contract.js';
 export class ContextGraphHydrator {
   constructor(private readonly dependencies: HydratorDependencies) {
     return coordinateMethods(this, [...cacheOperationPaths(dependencies.repository.root, dependencies.config),
-      ...(dependencies.cleanComparison ? [dependencies.cleanComparison.storageRoot] : [])], ['hydrate', 'compareClean', 'collectRuntimeEvidence'], [],
+      ...(dependencies.cleanComparison ? [dependencies.cleanComparison.storageRoot] : [])], ['hydrate', 'compareClean', 'reconstruct', 'collectRuntimeEvidence'], [],
       (method, args) => ({ signal: method === 'collectRuntimeEvidence' ? undefined : (args[0] as HydrationOptions).signal }));
   }
 
@@ -331,6 +332,11 @@ export class ContextGraphHydrator {
     await this.dependencies.staticIndexer.publishReference?.(snapshot.manifest);
     await snapshotStore.updateHead(options.headName, snapshotId);
     return { snapshot, semanticExtracted, semanticReused };
+  }
+
+  async reconstruct(options: ReconstructionOptions) {
+    return reconstructSnapshot(this.dependencies, options, (dependencies, isolated) =>
+      new ContextGraphHydrator(dependencies).hydrate(isolated));
   }
 
   async compareClean(options: Omit<HydrationOptions, 'snapshotSuffix'>): Promise<HydrationResult> {
