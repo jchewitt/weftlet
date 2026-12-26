@@ -81,7 +81,7 @@ Readers and publishers drain before maintenance starts; concurrent maintenance
 runs serialize, and the later run recomputes its selection.
 
 To stop future maintenance, remove/disable the scheduled command. To retain all
-history, change `history` to `{"mode":"indefinite"}`, prepare/review the new policy,
+history, reconcile any already removed scopes, clear scheduled `retirement` fields on the remaining scopes, then change `history` to `{"mode":"indefinite"}`, prepare/review the new policy,
 and update the scheduled digest if you want continued usage reporting. An old
 command will refuse that changed policy. Cancellation stops at the next checked
 boundary; already completed deletions are not rolled back.
@@ -105,3 +105,5 @@ performed automatically. Changed policy/root identity and incomplete inventory
 also fail clearly. Snapshot bytes, citations, authority and semantic artifacts
 that remain retained are unchanged; maintenance does not validate a current diff
 or substitute a different snapshot when an old ID has been removed.
+
+For the candidate after 0.18.2, [scheduled scope retirement](STORAGE-LIFECYCLE.md#candidate--schedule-an-exact-closure) adds an event-bound alternative to one-time completion. An explicit approved retirement is required for each bookmark. Existing schedules retain their existing behavior.

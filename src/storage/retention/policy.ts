@@ -1,3 +1,4 @@
+import { retirementEvents, type Retirement } from './scope-lifecycle.js';
 import { parseHistoryPolicy, type HistoryPolicy } from './history-policy.js';
 import { inspectSmallJson } from '../inspection/read.js';
 
@@ -5,6 +6,7 @@ export interface ProfileDeclaration { path: string; repositoryId: string; owner:
 export interface ScopeDeclaration {
   profile: string; head: string; owner: string; reason: string; previousSnapshotId?: string;
   additionalOwners?: string[];
+  retirement?: Retirement;
   completion?: { snapshotId: string; finishedOwners: string[] };
 }
 export interface ReleasedHead extends Pick<ScopeDeclaration, 'profile' | 'head' | 'owner' | 'reason'> { snapshotId: string }
@@ -57,6 +59,8 @@ export function parseRetentionPolicy(input: unknown): RetentionPolicy {
   for (const name of ['activeScopes', 'releasedHeads', 'pins'] as const) {
     for (const item of input[name] as unknown[]) validateReference(name, item, profiles, heads, pins);
   }
+  if ((input.activeScopes as ScopeDeclaration[]).some(scope => scope.retirement) &&
+    (input.history as HistoryPolicy | undefined)?.mode !== 'target') throw Error('Scope retirement requires target history');
   return input as unknown as RetentionPolicy;
 }
 function validateWorkspaces(value: unknown, profiles: Set<string>) {
@@ -91,6 +95,21 @@ function validateCompletion(item: Record<string, unknown>) {
   const owners = new Set([item.owner, ...additional]);
   if (owners.size > 100) throw Error('Expected at most 100 registered owners per scope');
   if (owners.size !== additional.length + 1) throw Error('Duplicate scope owner');
+  if (item.retirement !== undefined) {
+    const value = item.retirement;
+    if (item.completion || !object(value)) throw Error('Retirement requires a separate closure declaration');
+    keys(value, ['event', 'retiredAt', 'graceDays', 'snapshotId', 'headToken', 'finishedOwners', 'archiveManifestSha256']);
+    storageId(value.snapshotId);
+    if (!retirementEvents.some(event => event === value.event)) throw Error('Invalid scope retirement event');
+    if (typeof value.retiredAt !== 'string' || !/^\d{4}-/.test(value.retiredAt) ||
+        !Number.isFinite(Date.parse(value.retiredAt)) || new Date(value.retiredAt).toISOString() !== value.retiredAt)
+      throw Error('Retirement requires an exact UTC ISO timestamp');
+    if (!Number.isSafeInteger(value.graceDays) || Number(value.graceDays) < 0 || Number(value.graceDays) > 3650)
+      throw Error('Retirement graceDays must be an integer from 0 to 3650');
+    for (const digest of [value.headToken, ...(value.archiveManifestSha256 === undefined ? [] : [value.archiveManifestSha256])])
+      if (typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest)) throw Error('Expected retirement head token or archive manifest SHA-256');
+    if (ownerList(value.finishedOwners).some(owner => !owners.has(owner))) throw Error('Retirement requires registered owners');
+  }
   if (item.completion === undefined) return;
   if (!object(item.completion)) throw Error('Invalid scope completion');
   keys(item.completion, ['snapshotId', 'finishedOwners']);
@@ -102,7 +121,7 @@ function validateCompletion(item: Record<string, unknown>) {
 
 function validateReference(name: 'activeScopes' | 'releasedHeads' | 'pins', item: unknown,
   profiles: Set<string>, heads: Set<string>, pins: Set<string>) {
-  const fields = name === 'activeScopes' ? ['head', 'previousSnapshotId', 'additionalOwners', 'completion'] : name === 'releasedHeads' ? ['head', 'snapshotId'] : ['snapshotId', 'expiresAt'];
+  const fields = name === 'activeScopes' ? ['head', 'previousSnapshotId', 'additionalOwners', 'completion', 'retirement'] : name === 'releasedHeads' ? ['head', 'snapshotId'] : ['snapshotId', 'expiresAt'];
   declaration(item, ['profile', 'owner', 'reason', ...fields]); profile(item.profile);
   if (!profiles.has(item.profile)) throw Error('Retention reference uses an undeclared profile');
   if (name === 'pins') {

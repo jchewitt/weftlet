@@ -1,3 +1,4 @@
+import { planComparison, quarantineComparison } from '../src/storage/recovery/comparison.js';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -319,3 +320,39 @@ it('refuses actual near-limit control storage before writing any recovery artifa
   await expect(applyRecovery(plan, plan.planId, { ...f, acknowledgeQuiescence: true })).rejects.toThrow('bookkeeping would exceed');
   expect(await readdir(join(f.root, controlName), { recursive: true })).toEqual(before);
 }, 30000);
+
+it('requires offline review and quarantines only an unchanged abandoned comparison, preserving its bytes', async () => {
+  const { root, parent, store } = await fixture();
+  const destination = await mkdtemp(join(parent, 'outside-'));
+  const lease = 'work/compare-Ab123Z/lease.json';
+  const options = { root, destination, lease };
+  const workspace = join(root, 'work/compare-Ab123Z');
+  await mkdir(workspace, { recursive: true });
+  const active = { schemaVersion: 1, operationId: randomUUID(), pid: process.pid, startedAt: new Date().toISOString() };
+  await writeFile(join(root, lease), JSON.stringify(active));
+  await expect(planComparison(options)).rejects.toThrow(/PID/);
+  const abandoned = JSON.stringify({ ...active, pid: await deadPid() });
+  await writeFile(join(root, lease), abandoned);
+  await expect(planComparison({ ...options, destination: workspace })).rejects.toThrow(/outside/);
+  await expect(planComparison({ ...options, lease: '../' + lease })).rejects.toThrow(/relative/);
+  const alias = join(workspace, 'LEASE.JSON');
+  const distinct = await writeFile(alias, abandoned, { flag: 'wx' }).then(() => true, error => {
+    if (error.code === 'EEXIST') return false;
+    throw error;
+  });
+  if (distinct) {
+    await expect(planComparison(options)).rejects.toThrow(/Unsafe/);
+    await unlink(alias);
+  }
+  const plan = await planComparison(options);
+  const apply = { ...options, expectedPlan: plan.planId, acknowledgeQuiescence: true };
+  await expect(quarantineComparison({ ...apply, acknowledgeQuiescence: false })).rejects.toThrow(/quiescence/);
+  await writeFile(join(workspace, 'result.nt'), 'public');
+  await expect(quarantineComparison(apply)).rejects.toThrow(/changed/);
+  const refreshed = await planComparison(options);
+  const { quarantine } = await quarantineComparison({ ...apply, expectedPlan: refreshed.planId });
+  expect(await readFile(join(quarantine, 'workspace/lease.json'), 'utf8')).toEqual(abandoned);
+  expect(await readFile(join(quarantine, 'workspace/result.nt'), 'utf8')).toEqual('public');
+  expect(await readdir(join(root, 'work'))).toEqual([]);
+  expect((await store.readHead('default'))?.manifest.snapshotId).toEqual('current');
+});

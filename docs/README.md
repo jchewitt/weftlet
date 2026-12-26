@@ -15,6 +15,7 @@ Start with the path that matches your task:
 | Transfer a verified saved snapshot to a local project | [Snapshot delivery](guides/SNAPSHOT-DELIVERY.md) |
 | Publish a verified snapshot to private Fuseki (0.17.0+) | [Hosted publication guide](guides/HOSTED-PUBLICATION.md) |
 | Serve the same Fuseki generation to agents and the viewer | [Self-hosted reader and optional Compose deployment](guides/HOSTED-FUSEKI.md) |
+| Plan developer, producer and database storage | [Storage lifecycle](guides/STORAGE-LIFECYCLE.md) |
 | Configure history targets/indefinite retention (0.11.0+) | [History policy](guides/CACHE-HISTORY.md) |
 | Schedule reviewed history cleanup across new generations | [Recurring history maintenance](guides/CACHE-MAINTENANCE.md) |
 | Remove reviewed history (0.11.0+) | [Coordinated removal](guides/CACHE-REMOVAL.md) |

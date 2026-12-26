@@ -118,12 +118,16 @@ export class FusekiHistoryBudget {
       generations: [...entries.values()].map(({ plan: _plan, ...entry }) => entry), selected };
   }
 
-  async maintain(policy: HistoryChoice = { mode: 'indefinite' }) {
+  async maintain(policy: HistoryChoice = { mode: 'indefinite' },
+    guards?: { authorize: (preview: Awaited<ReturnType<FusekiHistoryBudget['preview']>>) => void;
+      beforeRetire: () => Promise<void> }) {
     const preview = await this.preview(policy);
+    guards?.authorize(preview);
     const history = new Set(preview.generations.map(e => e.graph));
     const retention = new FusekiRetention(this.db);
     const receipts: string[] = [];
     for (const candidate of preview.selected) {
+      await guards?.beforeRetire();
       receipts.push(await retention.apply(candidate.plan, [...history]));
       history.delete(candidate.graph);
     }

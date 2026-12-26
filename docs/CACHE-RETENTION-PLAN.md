@@ -1,5 +1,15 @@
 # Bounded local graph storage
 
+## Priorities after 0.18.2
+
+1. **Candidate · Separate registration from current ownership.** Survey metadata cheaply, review confirmed closure events, bind each to a specific head incarnation and honor the final owner's grace period. Keep one rollback per active scope and explicit audit pins. Resolve abandoned local leases only during independently confirmed offline recovery. [Operator guide](guides/STORAGE-LIFECYCLE.md)
+2. **Candidate · Preserve durable evidence.** Support reconstruction with matching receipts and cache-only semantics. Keep byte-exact archival and local working overlays separate. Expose hosted dataset history review and guarded expiration. Test online reader protections and offline physical recovery independently. [Measurements and limits](VALIDATION.md#storage-lifecycle-candidate-after-0182)
+3. **Next · Measure production bottlenecks.** Rehearse the scope survey and comparison recovery on a Windows copy. Compare survey time with coordinated verification. Measure multi-PR, multi-worktree and shared-reader installation, cold/warm queries, journal growth, transient file peaks, free-space reserve and disk exhaustion on large public fixtures. Treat under 1 GiB per shared client and 2–5 GiB per ordinary developer as evaluation targets. Size producers by measured protected bytes and peak demand. Test the hosted inventory on large generations before scheduling it. A 30-second query timeout or missing registration is a reason to stop.
+4. **Next · Reduce remaining amplification.** Profile receipts and journals for independently verifiable checkpoint compaction. Benchmark verified incremental inventory with full rechecks for removal, a supported bulk legacy JSON conversion and compact defaults for eligible new projects. Compare byte-verified SCIP reuse with skipping indexing only under complete source, configuration and tool identity. Evaluate chunk sharing across unchanged knowledge and code while preserving authority, provenance, order and snapshot integrity. Require equivalence and restore tests before changing the format.
+5. **Later · Automate trusted events and remote baselines.** Evaluate signed CI ownership updates with revocation on reopen, cacheless remote overlays, bounded result caching keyed by complete evidence identity, and recovery bundles alongside hosted publication. These remain opt-in directions. Keep storage lifecycle independent of product authority and of any future commercial service.
+
+## Original request
+
 Status: maintainer-supplied consumer handoff dated November 9 Central, received
 November 10, 2026. This records an upstream change request, not released settings
 or permission to delete a consumer's files. Scheduling is separate from the

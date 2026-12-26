@@ -76,10 +76,11 @@ export class FileSnapshotStore implements SnapshotStore {
     return coordinateMethods(this, [root], ['write', 'readRevision', 'readHead', 'readHeadManifest', 'headId', 'readHeadState', 'updateHead']);
   }
 
-  async write(snapshot: GraphSnapshot): Promise<void> {
+  async write(snapshot: GraphSnapshot, options?: { requireAbsent: boolean }): Promise<void> {
     const destination = snapshotPath(this.root, snapshot.manifest.snapshotId);
     const prior = await this.readManifest(snapshot.manifest.snapshotId);
     if (prior) {
+      if (options?.requireAbsent) throw Error('Snapshot already exists. Reconstruction requires an absent destination.');
       if (prior.contentDigest !== snapshot.manifest.contentDigest) {
         throw new Error(`Refusing to overwrite immutable snapshot ${snapshot.manifest.snapshotId} with different content`);
       }
@@ -93,7 +94,7 @@ export class FileSnapshotStore implements SnapshotStore {
       // Linking a complete file publishes atomically without ever replacing a winner.
       await link(temporary, destination);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      if (options?.requireAbsent || (error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       const existing = await this.readManifest(snapshot.manifest.snapshotId);
       if (existing?.contentDigest !== snapshot.manifest.contentDigest) {
         throw new Error(

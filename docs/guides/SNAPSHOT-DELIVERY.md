@@ -146,3 +146,5 @@ encoding is not always reconstructable from JSON; the report states
 `producerContentDigest: "preserved-not-recomputed"`. Transfer independently checks
 the entire persisted graph with `persistedGraphDigest` and the trusted exact-byte
 hashes. See [ADR 052](../ADR-052-snapshot-delivery.md) for the encoding decision.
+
+For a historical graph whose original comparison receipt and semantic artifacts are still available, see [cache-only reconstruction](STORAGE-LIFECYCLE.md#candidate--reconstruct-a-historical-graph-without-model-access) in the candidate after 0.18.2.
