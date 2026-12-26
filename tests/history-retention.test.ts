@@ -143,7 +143,7 @@ it('invalidates prepared choices for target, pin, file-age and current-head chan
 });
 it('validates operational policy separately and scaffolds explicit target/indefinite choices without overwrites', async () => {
   const f = await fixture();
-  for (const history of [{ mode: 'target', maxBytes: -1 }, { mode: 'target', maxBytes: 1.2 }, { mode: 'target', maxBytes: Infinity },
+  for (const history of [{ mode: ['target'] }, { mode: ['indefinite'] }, { mode: 'target', maxBytes: -1 }, { mode: 'target', maxBytes: 1.2 }, { mode: 'target', maxBytes: Infinity },
     { mode: 'target', maxBytes: '10 GiB' }, { mode: 'target', maxBytes: Number.MAX_SAFE_INTEGER + 1 }, { mode: 'indefinite', maxBytes: 1 },
     { mode: 'indefinite', repositories: [] }, { mode: 'automatic' }, { mode: 'target', maxBytes: 1, repositories: [{ repositoryId: 'absent', mode: 'indefinite' }] }]) {
     expect(() => parseRetentionPolicy({ ...f.policy, history })).toThrow();

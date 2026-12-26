@@ -1,3 +1,6 @@
+import { reportScopes } from '../src/storage/retention/scope-report.js';
+import { applyRetention } from '../src/storage/retention/apply.js';
+import type { Retirement } from '../src/storage/retention/scope-lifecycle.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
@@ -5,12 +8,12 @@ import { pathToFileURL } from 'node:url';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256, persistedJsonDigest, type GraphSnapshot } from '@weftlet/core';
 import { FileSnapshotStore } from '../src/storage/storage.js';
 import { enableCacheCoordination } from '../src/storage/coordination/managed-root.js';
 import { withManagedCacheAccess } from '../src/storage/coordination/managed-access.js';
-import { emptyRetentionPolicy } from '../src/storage/retention/policy.js';
+import { emptyRetentionPolicy, parseRetentionPolicy } from '../src/storage/retention/policy.js';
 import { prepareRetention } from '../src/storage/retention/prepared.js';
 import { maintainRetention } from '../src/storage/retention/maintenance.js';
 import { recurringRetentionOperation } from '../src/application/retention/maintenance.js';
@@ -171,3 +174,84 @@ it('runs the actual CLI outside a repository, requires pinned approvals and refu
   expect(result.removal.deleted).toEqual(['snapshots/old0.json', 'snapshots/old1.json']);
   expect((await run(...common, '--quiet')).stdout).toContain('No-op: no removal journal created.');
 }, 60_000);
+
+describe('event-bound scope lifecycle', () => {
+  it('checks proposed peak plus recovery space without reserving or evicting anything', async () => {
+    const f = await fixture();
+    await expect(reportScopes({ ...f, peakBytes: 1 })).rejects.toThrow(/both/);
+    const result = await reportScopes({ ...f, peakBytes: Number.MAX_SAFE_INTEGER, reserveBytes: 1 });
+    expect(result).toMatchObject({ canApply: false, capacity: { sufficient: false, reserved: false } });
+    expect(await f.store.read('old0')).toBeDefined();
+  });
+  async function closingTask() {
+    const f = await fixture();
+    await f.store.updateHead('pr-7', 'old0');
+    await f.store.updateHead('pr-7', 'old1');
+    const survey = await reportScopes(f);
+    expect(survey).toMatchObject({ registeredHeads: 2, undeclaredHeads: 1, canApply: false });
+    const task = survey.heads.find(h => h.path === 'heads/pr-7.json')!;
+    expect(task.lifecycle).toBeNull();
+    const retirement: Retirement = { event: 'pr-merged', retiredAt: '2025-01-01T00:00:00.000Z',
+      graceDays: 7, snapshotId: 'old1', finishedOwners: ['team'], headToken: task.headToken! };
+    const scope = { ...f.policy.activeScopes[0]!, head: 'pr-7', retirement };
+    f.policy.activeScopes.push(scope);
+    return { f, scope, retirement, run: () => maintainRetention({ ...f, expectedPolicy: persistedJsonDigest(f.policy) }) };
+  }
+
+  it('retains both generations during grace, then releases once, retaining pins and unrelated rollback', async () => {
+    const { f, retirement, run } = await closingTask();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2025-01-07T23:59:59.999Z'));
+    try {
+      const earlier = await prepareRetention(f);
+      expect(earlier.scopes[1]).toMatchObject({state:'retired',disposition:'retain'});
+      retirement.archiveManifestSha256 = 'a'.repeat(64);
+      f.policy.pins.push({ profile: '.', snapshotId: 'old0', owner: 'audit', reason: 'release' });
+      const grace = await run();
+      expect(grace.scopes[1]).toMatchObject({state:'archived',disposition:'retain'});
+      expect(grace.removal.deleted).toEqual([]);
+      now.mockReturnValue(Date.parse('2025-01-08T00:00:00.000Z'));
+      const result = await run();
+      expect(result.scopes[1]).toMatchObject({state:'expired',disposition:'candidate'});
+      expect(result.removal.deleted).toEqual(['heads/pr-7.json', 'snapshots/old1.json']);
+      expect((await run()).removal.deleted).toEqual([]);
+      for (const id of ['old0','previous','current','pinned']) expect(await f.store.read(id)).toBeDefined();
+      expect(await f.store.read('old1')).toBeUndefined();
+      expect(await f.store.readHead('pr-7')).toBeUndefined();
+    } finally { now.mockRestore(); }
+  });
+  it('requires all owners, preserves active readers, and never retires a new incarnation of a removed worktree', async () => {
+    const { f, retirement, run } = await closingTask();
+    retirement.event = 'worktree-removed';
+    f.policy.activeScopes[1]!.additionalOwners = ['review'];
+    expect((await run()).scopes[1]).toMatchObject({state:'active', reason:'still-owned'});
+    retirement.finishedOwners.push('review');
+    await withManagedCacheAccess([f.root], async () => {
+      await expect(maintainRetention({...f, expectedPolicy:persistedJsonDigest(f.policy),timeoutMs:50})).rejects.toThrow();
+      expect(await f.store.readHead('pr-7')).toBeDefined();
+    });
+    await f.store.updateHead('other', 'old1');
+    await f.store.updateHead('other', 'old0');
+    expect((await run()).removal.deleted).toEqual(['heads/pr-7.json']);
+    await f.store.updateHead('pr-7', 'old0');
+    await f.store.updateHead('pr-7', 'old1');
+    const again = await run();
+    expect(again.removal.deleted).toEqual([]);
+    expect(again.scopes[1]).toMatchObject({state:'active',reason:'head-changed-or-unverified'});
+  });
+  it('blocks stale reviewed plans, malformed declarations and unknown leases', async () => {
+    const { f, retirement, run } = await closingTask();
+    const before = await prepareRetention(f);
+    await f.store.updateHead('pr-7', 'pinned');
+    await expect(applyRetention(before,before.planId,f)).rejects.toThrow(/stale/);
+    expect((await run()).scopes[1]).toMatchObject({state:'active',reason:'head-changed-or-unverified'});
+    await mkdir(join(f.root,'work/compare-old'),{recursive:true});
+    await writeFile(join(f.root,'work/compare-old/lease.json'),'{}');
+    await expect(run()).rejects.toThrow(/blocked/);
+    for (const invalid of [{ graceDays:-1 }, { retiredAt:'yesterday' }, { headToken:'' },
+      {event:'absent-pid'}, {finishedOwners:['stranger']}, {archiveManifestSha256:'unknown'}]) {
+      const policy = structuredClone(f.policy);
+      policy.activeScopes[1]!.retirement = Object.assign({...retirement},invalid);
+      expect(() => parseRetentionPolicy(policy)).toThrow();
+    }
+  });
+});

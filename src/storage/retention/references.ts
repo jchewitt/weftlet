@@ -1,3 +1,4 @@
+import { lifecycle } from './scope-lifecycle.js';
 import { posix } from 'node:path';
 import { physicalArtifactKey } from '../../infrastructure/artifact-paths.js';
 import type { CacheObject } from '../inspection/layout.js';
@@ -13,6 +14,7 @@ export function resolveRetentionReferences(policy: RetentionPolicy, objects: Cac
   const issues: RetentionIssue[] = [], protectedSnapshots = new Map<string, string[]>();
   const releasedHeads = new Set<string>(), declaredHeads = new Set<string>();
   const completions: CompletionReview[] = [], completedHeads = new Set<string>();
+  const scopes: ReturnType<typeof lifecycle>[] = [];
   const profiles = new Map(policy.profiles.map(p => [p.path, p]));
   const byPath = new Map(objects.map(o => [o.path, o]));
   const snapshots = new Map<string, CacheObject[]>();
@@ -31,9 +33,10 @@ export function resolveRetentionReferences(policy: RetentionPolicy, objects: Cac
     if (!entry) return;
     const reasons = protectedSnapshots.get(entry.path) ?? []; reasons.push(reason); protectedSnapshots.set(entry.path, reasons);
   }
-  function head(profile: string, name: string) {
+  function head(profile: string, name: string, allowAbsent = false) {
     const paths = [...new Set([physicalArtifactKey(name), name])].map(key => posix.join(profile, 'heads', key + '.json'));
     const found = paths.map(path => byPath.get(path)).filter((entry): entry is CacheObject => !!entry);
+    if (!found.length && allowAbsent) return;
     if (found.length !== 1 || !valid(found[0]!) || !found[0]!.metadata?.snapshotId) {
       issues.push({ code: 'missing-ambiguous-or-invalid-head', path: paths[0]! }); return;
     }
@@ -43,11 +46,19 @@ export function resolveRetentionReferences(policy: RetentionPolicy, objects: Cac
     if (byPath.get(declaration.path)?.kind !== 'directory') issues.push({ code: 'missing-profile-directory', path: declaration.path });
   }
   for (const scope of policy.activeScopes) {
-    const current = head(scope.profile, scope.head);
+    // A scheduled closure remains idempotent after the exact bookmark was removed.
+    // An invalid/ambiguous bookmark still blocks. A recreated one is active.
+    const current = head(scope.profile, scope.head, lifecycle(scope, undefined, now).state === 'expired');
+    const state = lifecycle(scope, current, now);
+    scopes.push(state);
     const observed = current?.metadata?.snapshotId;
     const target = observed ? snapshot(scope.profile, observed) : undefined;
     const predecessor = current?.metadata?.previousSnapshotId;
     const previous = predecessor ? snapshot(scope.profile, predecessor) : undefined;
+    if (state.state === 'expired' && current && target && (!predecessor || previous) && current.activity === 'unknown') {
+      completedHeads.add(current.path);
+      releasedHeads.add(current.path);
+    }
     if (scope.completion) {
       const { snapshotId, finishedOwners } = scope.completion;
       const remainingOwners = [scope.owner, ...(scope.additionalOwners ?? [])].filter(owner => !finishedOwners.includes(owner));
@@ -87,6 +98,6 @@ export function resolveRetentionReferences(policy: RetentionPolicy, objects: Cac
     if (!expired) protect(snapshot(pin.profile, pin.snapshotId), `explicit-pin:${pin.owner}`);
     return { ...pin, state: expired ? 'expired' : 'protected' };
   });
-  return { issues, profiles, protectedSnapshots, releasedHeads, declaredHeads, pins, completedHeads, completions };
+  return { issues, profiles, protectedSnapshots, releasedHeads, declaredHeads, pins, completedHeads, completions, scopes };
 }
 export const valid = (entry: CacheObject) => entry.kind === 'file' && entry.inspection === 'json-complete';

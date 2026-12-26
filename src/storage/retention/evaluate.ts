@@ -31,7 +31,7 @@ export function evaluateRetention(inventory: Awaited<ReturnType<typeof inventory
       snapshotHeads.set(entry.path, entry.headReferences.map(h => relative(entry.root, h).replaceAll('\\', '/')));
     }
   }
-  const byPath = new Map(references.completions.length ? selected.objects.map(o => [o.path, o] as const) : []);
+  const byPath = new Map(references.completions.length || references.scopes.length ? selected.objects.map(o => [o.path, o] as const) : []);
   const completions = references.completions.map(({ snapshotPaths, ...record }) => {
     const decision = record.path ? byPath.get(record.path) : undefined;
     const snapshots = snapshotPaths.map(path => {
@@ -41,5 +41,7 @@ export function evaluateRetention(inventory: Awaited<ReturnType<typeof inventory
     });
     return { ...record, disposition: decision?.disposition ?? 'retain', logicalHeadBytes: decision?.logicalBytes ?? 0, snapshots };
   });
-  return { issues, pins: references.pins, completions, ...selected };
+  const scopes = references.scopes.map(scope => ({ ...scope,
+    disposition: scope.path ? byPath.get(scope.path)?.disposition : 'absent' }));
+  return { scopes, issues, pins: references.pins, completions, ...selected };
 }
