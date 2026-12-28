@@ -1,4 +1,9 @@
+import { HostedReadFailure } from '../../infrastructure/hosted-read-failure.js';
 import type { PublicationConnection } from './publication.js';
+
+function transportFailure(cause: unknown): never {
+  throw new HostedReadFailure('transport', 'Fuseki request failed', cause);
+}
 
 type Row = Record<string, string>;
 const prefix = `PREFIX w: <urn:weftlet:study:> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> `;
@@ -16,12 +21,12 @@ export class FusekiDataset implements PublicationConnection {
       signal: AbortSignal.timeout(30_000),
       headers: { 'Content-Type': 'application/sparql-query', Accept: 'application/sparql-results+json' },
       body: prefix + query
-    });
+    }).catch(transportFailure);
     if (!response.ok) {
       await response.body?.cancel();
-      throw Error(`Fuseki query failed (HTTP ${response.status})`);
+      throw new HostedReadFailure('transport', `Fuseki query failed (HTTP ${response.status})`);
     }
-    const bytes = await response.arrayBuffer();
+    const bytes = await response.arrayBuffer().catch(transportFailure);
     this.readBytes += bytes.byteLength;
     const result = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
       results: { bindings: Record<string, { value: string }>[] };
@@ -35,10 +40,10 @@ export class FusekiDataset implements PublicationConnection {
       signal: AbortSignal.timeout(30_000),
       headers: { 'Content-Type': 'application/sparql-update' },
       body: prefix + query
-    });
+    }).catch(transportFailure);
     if (!response.ok) {
       await response.body?.cancel();
-      throw Error(`Fuseki update failed (HTTP ${response.status})`);
+      throw new HostedReadFailure('transport', `Fuseki update failed (HTTP ${response.status})`);
     }
   }
 }

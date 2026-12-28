@@ -1,3 +1,5 @@
+import { HostedReadFailure } from '../infrastructure/hosted-read-failure.js';
+import { GenerationLeaseExpired } from '../storage/fuseki/lease.js';
 import type { ContextPack, ImpactScanRequest } from '@weftlet/core';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -22,6 +24,12 @@ export interface ExplorerReadService {
   discovery: Pick<ExplorerService['discovery'], 'fact' | 'catalog'>;
   exploration: Pick<ExplorerService['exploration'], 'neighbors'>;
   paths: Pick<ExplorerService['paths'], 'paths'>;
+}
+
+interface StartupReader {
+  snapshotIdentity: ExplorerReadService['snapshotIdentity'];
+  use<T>(run: (service: ExplorerReadService) => Promise<T>): Promise<T>;
+  ready(): Promise<void>;
 }
 
 const assets = new Map([
@@ -84,7 +92,7 @@ function readRoute(request: IncomingMessage, defaultId: string, history: boolean
 }
 
 /** Loopback by default. A container-facing listener requires authenticated proxy mode. */
-export async function startExplorerServer(service: ExplorerReadService | ExplorerService, options: {
+export async function startExplorerServer(service: ExplorerReadService | ExplorerService | StartupReader, options: {
   withSnapshot?: <T>(id: string, run: (reader: ExplorerReadService) => Promise<T>) => Promise<T>;
   port?: number;
   listenHost?: '127.0.0.1' | '0.0.0.0';
@@ -94,7 +102,7 @@ export async function startExplorerServer(service: ExplorerReadService | Explore
 } = {}) {
   const identity = 'snapshotIdentity' in service ? service.snapshotIdentity : service.index.snapshot.manifest;
   const select: SelectReader = async (id, run) => {
-    if (id === identity.snapshotId) return run(service);
+    if (id === identity.snapshotId) return 'use' in service ? service.use(run) : run(service);
     if (!options.withSnapshot) throw Error('Query must use the pinned snapshot');
     if (!id.trim() || id.length > 256) throw Error('Invalid snapshot ID');
     return options.withSnapshot(id, async selected => {
@@ -132,17 +140,21 @@ export async function startExplorerServer(service: ExplorerReadService | Explore
       response.setHeader('WWW-Authenticate', 'Basic realm="Weftlet saved graph", charset="UTF-8"');
       send(response, 401, { error: 'Graph read credential required' }); return;
     }
+    const probe = 'ready' in service && request.method === 'GET' && request.url === '/readyz' ? service : undefined;
     try {
       const asset = assets.get(request.url ?? '');
       if (request.method === 'GET' && asset) {
         response.writeHead(200, { 'Content-Type': asset[1]! }); response.end(assetBytes.get(asset[0]!)); return;
       }
       const route = readRoute(request, identity.snapshotId, !!options.withSnapshot);
-      if (route.status) { send(response, route.status, { error: route.error }); return; }
+      if (!probe && route.status) { send(response, route.status, { error: route.error }); return; }
       if (activeQueries >= 4) { send(response, 429, { error: 'Explorer is busy; retry after current reads complete' }); return; }
       activeQueries++;
       try {
-        if (route.snapshot !== undefined) {
+        if (probe) {
+          await probe.ready();
+          send(response, 200, { ready: true });
+        } else if (route.snapshot !== undefined) {
           const details = await select(route.snapshot, reader => reader.metadata());
           send(response, 200, { ...details, ...(options.sourceUrlTemplate ? { sourceUrlTemplate: options.sourceUrlTemplate } : {}) });
         } else {
@@ -150,6 +162,13 @@ export async function startExplorerServer(service: ExplorerReadService | Explore
         }
       } finally { activeQueries--; }
     } catch (error) {
+      const category = error instanceof GenerationLeaseExpired ? 'lease' :
+        error instanceof HostedReadFailure ? error.category : probe ? 'unavailable' : undefined;
+      if (category) {
+        response.setHeader('X-Weftlet-Failure', category);
+        send(response, 503, { ...(probe && { ready: false }), category, error: 'Hosted reader failure (' + category + ')' });
+        return;
+      }
       send(response, error instanceof ReaderCapacityError ? 429 : 400,
         { error: error instanceof Error ? error.message : 'Read query failed' });
     }

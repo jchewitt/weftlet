@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { fork } from 'node:child_process';
+import { promisify } from 'node:util';
+import { execFile, fork } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -261,6 +262,12 @@ async function run(endpoint: string, larger: boolean) {
         assert.deepEqual(pages, [await oracle(next), await oracle(change)]);
         await assert.rejects(review.scan({ ...change, continuation: next.continuation }), /HTTP 400/);
         assert.equal((await (await fetch(ready.listenUrl + '/explorer.json')).json()).snapshot.snapshotId, snapA);
+        const paths = [join(work, 'startup.json'), join(work, 'review.json')];
+        await writeFile(paths[0]!, JSON.stringify(await discovery.fact({ snapshotId: snapA, factId: consumerFact })));
+        await writeFile(paths[1]!, JSON.stringify(await discovery.fact({ snapshotId: snapB, factId: b.facts[0]!.id })));
+        const { stdout } = await promisify(execFile)(process.execPath, [resolve('dist/cli.js'), 'hosted', 'check',
+          '--graph-url', ready.listenUrl, '--reference', paths[0]!, '--reference', paths[1]!]);
+        assert.equal(JSON.parse(stdout).passed, 2);
         console.log('Shared reader kept A pinned while B became available, with distinct impact results and cursors.');
       });
       // A delayed retry of A returns its original receipt and leaves B current.
@@ -390,7 +397,7 @@ async function run(endpoint: string, larger: boolean) {
       await db.update(`INSERT { ${triple} } WHERE { ${endpoints} }`);
       assert.deepEqual(await client.tool('graph.paths', pathQuery), wire(await paths.paths(pathQuery)));
       await db.update(`DELETE { ?b w:record ?record } WHERE { ${membership} ?b w:record ?record }`);
-      await assert.rejects(client.tool('graph.fact', { factId: consumerFact }), /HTTP 400/);
+      await assert.rejects(client.tool('graph.fact', { factId: consumerFact }), /HTTP 503.*comparison/);
       assert.equal((await fetch(client.url + '/explorer.json')).status, 200);
       await db.update(`DELETE DATA { GRAPH <urn:weftlet:publication:v1> {
         ${handle(a)} <urn:weftlet:publication:verifiedDigest> "${digestA}" } }`);

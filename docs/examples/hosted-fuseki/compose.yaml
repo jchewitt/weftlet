@@ -26,6 +26,21 @@ services:
         condition: service_healthy
     environment:
       WEFTLET_VIEWER_TOKEN: ${WEFTLET_VIEWER_TOKEN:?Set a private project read credential}
+      WEFTLET_PUBLIC_ORIGIN: ${WEFTLET_PUBLIC_ORIGIN:?Set the dedicated HTTPS proxy origin}
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          require('node:http').get({host:'127.0.0.1',port:4173,path:'/readyz',
+          headers:{Host:new URL(process.env.WEFTLET_PUBLIC_ORIGIN).host,
+          Authorization:'Bearer '+process.env.WEFTLET_VIEWER_TOKEN}},
+          res=>{res.resume();process.exitCode=res.statusCode===200?0:1})
+          .on('error',()=>{process.exitCode=1})
+      interval: 30s
+      timeout: 15s
+      retries: 3
     configs:
       - source: settings
         target: /etc/weftlet.json

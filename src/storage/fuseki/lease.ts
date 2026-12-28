@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { PublicationConnection } from './publication.js';
 
+export class GenerationLeaseExpired extends Error {
+  constructor() { super('Generation lease unavailable or expired'); }
+}
+
 export const retentionGraph = '<urn:weftlet:retention:v1>';
 export const retentionTerm = (name: string) => '<urn:weftlet:retention:' + name + '>';
 const expires = retentionTerm('expires');
@@ -34,7 +38,7 @@ export class GenerationLease {
     if (this.closed || !(await this.db.rows(`SELECT (1 AS ?ok) WHERE { ${this.guard} } LIMIT 1`)).length) {
       this.closed = true;
       clearTimeout(this.timer);
-      throw Error('Generation lease unavailable or expired');
+      throw new GenerationLeaseExpired();
     }
   }
 

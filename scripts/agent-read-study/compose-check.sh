@@ -43,12 +43,12 @@ check_read() {
     -H 'Content-Type: application/json' -d '{"method":"graph.fact","params":{"snapshotId":"A","factId":"policy-reserve"}}' \
     "$base/api/v1/query" | jq -e '.fact.id=="policy-reserve" and .fact.provenance.path=="docs/order-policy.md" and .fact.extractionReview=="approved"' >/dev/null
 }
-compose up -d api
+compose up -d --wait --wait-timeout 120 api
 check_read
 compose down
 compose up -d --wait fuseki
 status=$(compose --profile operator run --rm -T publisher hosted status --settings /etc/weftlet.json)
 test "$(jq -r '.revision' <<<"$status")" = "$revision"
-compose up -d api
+compose up -d --wait --wait-timeout 120 api
 check_read
 echo 'Compose service recreation preserved the exact public scope revision and cited proof behind authenticated API access.'

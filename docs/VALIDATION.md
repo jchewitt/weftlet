@@ -1,5 +1,19 @@
 # Validation evidence
 
+## Hosted reader recovery candidate after 0.18.2
+
+On Linux, the Fuseki 5.6.0 `scripts/agent-read-study/run.sh --budget-volume` study
+restored 15,206 public quads, started the packed reader and verified authenticated
+readiness. With B pinned and E current, forced expiry of both reader grants
+preserved both exact assertions during concurrent requests. A second expiry of
+B recovered through readiness and kept the default viewer on B. The restored
+reader checks also exercised stdio MCP and Chromium. Focused tests in
+`tests/hosted-recovery.test.ts`, `tests/hosted-check.test.ts` and
+`tests/hosted-read-mcp.test.ts` passed (12 tests). They cover identity drift,
+bounded retry, concurrent shutdown, transport errors and independent diagnostics
+after failed references. The study uses disposable public data. Private deployment
+replay and the cause of earlier unlogged outages remain unverified.
+
 ## Storage lifecycle candidate after 0.18.2
 
 Public fixtures on Linux, Node 24.19.0 and pnpm 10.18.2. The frozen install and build passed. Across 18 focused storage, retention, inspection, delivery, coordination and recovery suites, 158 tests passed with the native Windows open-writer check skipped. A second run of clean comparison, retention maintenance and snapshot lifecycle passed all 25 tests after hardening reconstruction against an existing file with altered facts and an unchanged manifest. Architecture checks passed with advisory findings. No consumer cache, private dataset, model service or credentials were used.
