@@ -1,3 +1,4 @@
+import { HostedReadFailure } from '../../infrastructure/hosted-read-failure.js';
 import { FusekiDataset as Dataset } from '../../storage/fuseki/connection.js';
 import type {
   GraphFact,
@@ -57,10 +58,10 @@ export class GenerationReader {
     readonly publications: FusekiPublications,
     readonly saved: Omit<GraphSnapshot, 'facts'>,
     readonly summary: Summary,
-    rankDigest: string
+    readonly rankDigest: string
   ) {
     if (summary.impactIndex.facts !== summary.catalog.overview.facts)
-      throw Error('Impact ranking index count mismatch');
+      throw new HostedReadFailure('comparison', 'Impact ranking index count mismatch');
     this.ranker = new FusekiImpactReader(
       saved,
       { code: summary.code, declaredCapabilities: new Set(summary.declared) },
@@ -93,11 +94,11 @@ export class GenerationReader {
       if (result.length !== 1) throw Error('Unknown published generation');
       const saved = JSON.parse(result[0]!.e!) as Omit<GraphSnapshot, 'facts'>;
       if (saved.manifest.repositoryId !== repository || generation(repository, saved.manifest.snapshotId) !== ref)
-        throw Error('Generation identity mismatch');
+        throw new HostedReadFailure('comparison', 'Generation identity mismatch');
       const summary = JSON.parse(result[0]!.summary!) as Summary;
-      if (summary.digest !== evidenceDigest) throw Error('Generation digest mismatch');
+      if (summary.digest !== evidenceDigest) throw new HostedReadFailure('comparison', 'Generation digest mismatch');
       return new GenerationReader(db, ref, lease, publications, saved, summary, result[0]!.rankDigest!);
-    } catch (error) { await lease.close(); throw error; }
+    } catch (error) { await lease.close().catch(() => {}); throw error; }
   }
   private closing = false;
   private pinLost = false;
@@ -144,9 +145,9 @@ export class GenerationReader {
         ?b w:record ?record }`);
       const returned = new Set(rows.map((r) => decode('fact', r.slot!)));
       if (rows.length !== chunk.length || chunk.some((id) => !returned.has(id)))
-        throw Error('Incomplete generation payload selection');
+        throw new HostedReadFailure('comparison', 'Incomplete generation payload selection');
       for (const r of rows) {
-        if (sha256(r.record!) !== decode('body', r.b!)) throw Error('Assertion payload checksum mismatch');
+        if (sha256(r.record!) !== decode('body', r.b!)) throw new HostedReadFailure('comparison', 'Assertion payload checksum mismatch');
         const fact: GraphFact = JSON.parse(r.record!);
         result.push({
           ordinal: Number(r.ord),
@@ -240,13 +241,25 @@ export class GenerationReader {
       degree: (id) => degrees.get(id) ?? 0
     });
   }
+  /** Check a bounded payload through the same membership and checksum path as graph.fact. */
+  async probe() {
+    const service = this.service();
+    await service.withOperation(async () => {
+      await service.pinned();
+      const rows = await this.db.rows(`SELECT ?slot WHERE { GRAPH ${this.graph} { ?slot w:payload ?b } } LIMIT 1`);
+      if (rows.length !== Math.min(1, this.summary.catalog.overview.facts))
+        throw new HostedReadFailure('comparison', 'Generation payload presence mismatch');
+      if (rows.length) await this.load([decode('fact', rows[0]!.slot!)], 'fact');
+      await service.pinned();
+    });
+  }
   service(): ExplorerReadService {
     const snapshot = snapshotContext(this.saved.manifest);
     const pinned = async () => {
       try {
         await this.lease.assertActive();
         const pin = await this.publications.resolve(this.saved.manifest.snapshotId);
-        if (pin.evidenceDigest !== this.summary.digest) throw Error('Lost generation pin');
+        if (pin.evidenceDigest !== this.summary.digest) throw new HostedReadFailure('comparison', 'Lost generation pin');
       } catch (error) {
         this.pinLost = true;
         throw error;

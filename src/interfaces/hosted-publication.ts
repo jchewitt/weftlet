@@ -1,3 +1,4 @@
+import { hostedCheck } from './hosted-check.js';
 import { serveFuseki } from './hosted-serve.js';
 import { readHostedSettings } from './hosted-settings.js';
 import { hostedHistory } from './hosted-history.js';
@@ -10,13 +11,19 @@ import { fusekiVolumeGuard } from '../storage/fuseki/volume.js';
 
 export async function runHostedPublication(args: readonly string[]): Promise<boolean> {
   if (args[0] !== 'hosted') return false;
+  if (args[1] === 'check') {
+    const report = await hostedCheck(args.slice(2));
+    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+    if (report.passed !== report.total) process.exitCode = 1;
+    return true;
+  }
   if (args[1] === 'history') {
     process.stdout.write(JSON.stringify(await hostedHistory(args.slice(2)), null, 2) + '\n');
     return true;
   }
   const publish = args[1] === 'publish';
   const serve = args[1] === 'serve';
-  if (!publish && !serve && args[1] !== 'status') throw Error('Use hosted publish, hosted serve or hosted status');
+  if (!publish && !serve && args[1] !== 'status') throw Error('Use hosted publish, hosted serve, hosted check, hosted history or hosted status');
   const required = publish ? ['settings', 'bundle', 'expect-digest', 'expect-head'] : ['settings'];
   const options = publish ? [...required, 'max-bytes'] : serve ? [...required, 'snapshot', 'history-readers', 'port', 'public-origin', 'listen-host', 'source-url-template'] : required;
   const { values, tokens } = parseArgs({ args: args.slice(2), tokens: true,

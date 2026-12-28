@@ -1,4 +1,5 @@
-import { graphReadCredential } from '../infrastructure/graph-read-credential.js';
+import { readFailureCategory } from '../infrastructure/hosted-read-failure.js';
+import { graphReadCredential, graphReadUrl } from '../infrastructure/graph-read-credential.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -24,11 +25,7 @@ function options(args: readonly string[]) {
   const contentDigest = flags.get('--content-digest');
   if (!base || !snapshotId?.trim()) throw Error('Hosted MCP requires --graph-url and --snapshot');
   if (contentDigest !== undefined && !/^[a-f0-9]{64}$/.test(contentDigest)) throw Error('--content-digest requires a saved SHA-256');
-  const baseUrl = new URL(base);
-  if (baseUrl.protocol !== 'https:' && !(baseUrl.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(baseUrl.hostname))) {
-    throw Error('Use HTTPS or a loopback URL for graph access');
-  }
-  if (baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) throw Error('Graph service URL must omit credentials, query and fragment');
+  const baseUrl = graphReadUrl(base);
   return { baseUrl, snapshotId, contentDigest };
 }
 
@@ -57,7 +54,8 @@ export async function startHostedMcp(args: readonly string[]) {
         const response = await fetch(url, { ...init, headers, signal: extra.signal });
         if (!response.ok) {
           await response.body?.cancel();
-          throw Error(`Hosted graph read failed (HTTP ${response.status})`);
+          const category = readFailureCategory(response.headers.get('X-Weftlet-Failure'));
+          throw Error(`Hosted graph read failed (HTTP ${response.status})${category ? ' ' + category : ''}`);
         }
         return response;
       } });

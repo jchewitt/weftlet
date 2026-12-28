@@ -14,7 +14,7 @@ import { FusekiDataset as Dataset } from '../../src/storage/fuseki/connection.js
 import { GenerationReader } from '../../src/application/fuseki/reader.js';
 
 // Only the named fixture grant is changed. Other leases keep the database clock.
-async function expireFixtureGrant(db: Dataset, graph: string, role: 'reader' | 'writer') {
+export async function expireFixtureGrant(db: Dataset, graph: string, role: 'reader' | 'writer') {
   await db.update(`PREFIX r: <urn:weftlet:retention:>
     DELETE { GRAPH r:v1 { ?lease r:expires ?end } }
     INSERT { GRAPH r:v1 { ?lease r:expires "2000-01-01T00:00:00Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> } }
@@ -98,8 +98,8 @@ export async function checkRetention(db: Dataset) {
     assert.equal((await request()).status, 200);
     await expireFixtureGrant(db, graphA, 'reader');
     const expired = await request();
-    assert.equal(expired.status, 400);
-    assert.match(await expired.text(), /lease unavailable or expired/);
+    assert.equal(expired.status, 503);
+    assert.equal((await expired.json()).category, 'lease');
   } finally { await api.close(); await lateReader.close(); }
   const otherJournal = new ImportJournal(db, generation('public/unrelated', 'upload'), 'e'.repeat(64), 'f'.repeat(64));
   await otherJournal.open();

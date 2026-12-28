@@ -1,3 +1,6 @@
+import { expireFixtureGrant } from './retention-controls.js';
+import { FusekiDataset } from '../../src/storage/fuseki/connection.js';
+import { generation } from '../../src/storage/fuseki/publication.js';
 import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { once } from 'node:events';
@@ -42,9 +45,10 @@ export async function checkRestoredClients(endpoint: string, repository: string,
       });
       req.on('error', fail); req.end(body);
     });
-    for (const route of ['/', '/explorer.json', '/assets/app.js', '/api/v1/query'])
+    for (const route of ['/', '/readyz', '/explorer.json', '/assets/app.js', '/api/v1/query'])
       assert.equal(await proxy(route), 401);
     assert.equal(await proxy('/explorer.json', true), 200);
+    assert.equal(await proxy('/readyz', true), 200);
     const query = (snapshotId: string) => JSON.stringify({ method: 'graph.fact', params: { snapshotId, factId: expected.id } });
     assert.equal(await proxy('/api/v1/query', true, query('other-scope')), 400);
     assert.equal(await proxy('/api/v1/query', true, query(expected.snapshotId)), 200);
@@ -70,6 +74,21 @@ export async function checkRestoredClients(endpoint: string, repository: string,
     assert.equal((await client('D').catalog()).snapshot.snapshotId, 'D');
     assert.deepEqual((await client(older.snapshotId).fact({ factId: older.id })).fact, older);
     assert.equal((await (await fetch(ready.listenUrl + '/explorer.json')).json()).snapshot.snapshotId, expected.snapshotId);
+  });
+  // Keep B pinned while E is head. Force both grants to expire on the isolated restored fixture.
+  await withServer(cli, settings, [...historyArgs, '--snapshot', historical.proof.snapshotId], token, async ready => {
+    const db = new FusekiDataset(endpoint);
+    const older = historical.proof;
+    const read = async (proof: GraphFact, digest: string) => {
+      const client = createGraphReadClient({ baseUrl: ready.listenUrl, snapshotId: proof.snapshotId, contentDigest: digest });
+      assert.deepEqual((await client.fact({ factId: proof.id })).fact, proof);
+    };
+    await read(expected, contentDigest);
+    for (const proof of [older, expected]) await expireFixtureGrant(db, generation(repository, proof.snapshotId), 'reader');
+    await Promise.all([read(older, historical.contentDigest), read(older, historical.contentDigest), read(expected, contentDigest)]);
+    await expireFixtureGrant(db, generation(repository, older.snapshotId), 'reader');
+    assert.deepEqual(await (await fetch(ready.listenUrl + '/readyz')).json(), { ready: true });
+    assert.equal((await (await fetch(ready.listenUrl + '/explorer.json')).json()).snapshot.snapshotId, older.snapshotId);
   });
   const restricted = settings + '.review';
   await writeFile(restricted, JSON.stringify({ endpoint, repository, scope: 'review' }), { flag: 'wx' });

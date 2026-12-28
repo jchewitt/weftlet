@@ -1,5 +1,5 @@
 import { ReaderPool } from '../application/reader-pool.js';
-import { GenerationReader } from '../application/fuseki/reader.js';
+import { PinnedReader } from '../application/fuseki/pinned-reader.js';
 import type { FusekiDataset } from '../storage/fuseki/connection.js';
 import { startExplorerServer } from '../visualization/explorer-server.js';
 import { createHostedAccess } from '../visualization/hosted-access.js';
@@ -23,13 +23,13 @@ function listenerOptions(options: ServeOptions) {
 export async function serveFuseki(db: FusekiDataset, repository: string, scope: string, options: ServeOptions) {
   const { port, listenHost, hostedAccess } = listenerOptions(options);
   const history = options.historyReaders === undefined ? undefined : new ReaderPool(Number(options.historyReaders),
-    id => GenerationReader.open(db, repository, scope, id));
-  const reader = await GenerationReader.open(db, repository, scope, options.snapshot);
+    id => PinnedReader.open(db, repository, scope, id));
+  const reader = await PinnedReader.open(db, repository, scope, options.snapshot);
   const close = () => Promise.all([reader.close(), history?.close()]);
   try {
-    const server = await startExplorerServer(reader.service(), {
+    const server = await startExplorerServer(reader, {
       port, listenHost, hostedAccess, sourceUrlTemplate: options.sourceUrlTemplate,
-      withSnapshot: history && ((id, run) => history.use(id, selected => run(selected.service()))),
+      withSnapshot: history && ((id, run) => history.use(id, selected => selected.use(run))),
     });
     let closing = false;
     const stop = () => {
@@ -41,7 +41,7 @@ export async function serveFuseki(db: FusekiDataset, repository: string, scope: 
     };
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
-    const { snapshotId, contentDigest } = reader.saved.manifest;
+    const { snapshotId, contentDigest } = reader.snapshotIdentity;
     process.stdout.write(JSON.stringify({ url: hostedAccess?.origin ?? server.url, listenUrl: server.url,
       access: hostedAccess ? 'authenticated-proxy' : 'loopback-only', repository, scope, snapshotId, contentDigest,
       ...(history ? { historyReaders: Number(options.historyReaders) } : {}) }) + '\n');

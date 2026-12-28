@@ -5,3 +5,12 @@ export function graphReadCredential(token: string | undefined): string {
   }
   return token;
 }
+
+export function graphReadUrl(base: string) {
+  const baseUrl = new URL(base);
+  if (baseUrl.protocol !== 'https:' && !(baseUrl.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(baseUrl.hostname))) {
+    throw Error('Use HTTPS or a loopback URL for graph access');
+  }
+  if (baseUrl.username || baseUrl.password || baseUrl.search || baseUrl.hash) throw Error('Graph service URL must omit credentials, query and fragment');
+  return baseUrl;
+}

@@ -85,6 +85,67 @@ retained publication. Omit the flag to restore single-snapshot access.
 Automatic PR/commit lookup, publication scheduling and retirement on PR closure
 remain outside this reader. Local file and verified bundle readers are unchanged.
 
+### Monitor the startup reader and verify retained evidence
+
+Use these checks with the updated toolkit on the reader host. A database ping
+only checks the database process. Point the API health check at `GET /readyz`
+with the same origin and authentication as a graph request. The
+[Compose example](../examples/hosted-fuseki/compose.yaml) checks the internal
+listener with the configured Host and bearer credential. Also check the public
+URL through your proxy to exercise TLS and routing.
+
+Readiness checks the startup pin and lease, reads one checksummed assertion
+when facts exist, then rechecks the pin. Only HTTP 200 with `{"ready":true}`
+is ready. HTTP 503 reports a failure category. HTTP 429 means capacity is
+busy. Authentication or proxy failures also need investigation. A successful
+probe samples one generation. Check the exact assertions reviewers depend on
+separately.
+
+When a read encounters an expired lease, concurrent requests share one attempt
+to reopen the **original snapshot ID** in its repository and scope. The new
+reader must match the original publication graph, saved envelope, evidence
+summary and ranking digest. The service retries the entire read once. A
+superseding head never replaces the startup pin during recovery. If the
+original was retired, restore the reviewed evidence or explicitly deploy a
+new pin. Transport errors do not trigger lease replacement. The reader never
+publishes, hydrates or runs a model to repair a read.
+
+Capture trusted references once from the independent local producer. Keep the
+JSON files private. Each must contain a present assertion with its original
+snapshot and provenance.
+
+```sh
+weftlet graph fact --snapshot "$DEFAULT_SNAPSHOT_ID" --fact "$DEFAULT_FACT" --json > startup.json
+weftlet graph fact --snapshot "$REVIEW_SNAPSHOT_ID" --fact "$REVIEW_FACT" --json > review.json
+```
+
+On the monitoring host, supply `WEFTLET_VIEWER_TOKEN` through secret management
+for authenticated readers. Use HTTPS, or HTTP on loopback only. No database
+credentials or local graph are needed.
+
+```sh
+weftlet hosted check --graph-url "$READER_URL" \
+  --reference startup.json --reference review.json
+```
+
+Each of 1–16 references gets a separate result, even after an invalid file,
+timeout or failed comparison. Only the selectors and read credential travel
+to the service. Redirects are refused. Allow up to 60 seconds per request,
+8 MiB per reference or response and 32 KiB per query. The command exits
+nonzero if any check fails. It reports ordinals, HTTP status, category and
+elapsed milliseconds without printing assertions, paths or credentials.
+
+* `match` verifies snapshot ID, commit, configuration digest, ordered scope,
+  content digest and the complete saved fact including citation and authority.
+* `lease` means a lease could not be held. Check the pinned generation and
+  database availability. `unavailable` can signal a missing publication.
+* `transport` covers reader or upstream connection failures and timeouts.
+  Check networking and service logs. For `http`, check status, credentials,
+  proxy and reader scope.
+* `comparison` signals different evidence or failed integrity checks. Keep
+  traffic on a verified reader while investigating. Check `invalid-reference`,
+  `invalid-response` and `response-too-large` against the file and API limits.
+
 ### Check two reviews before switching traffic
 
 Choose two retained publications A and B with different snapshot IDs in the
