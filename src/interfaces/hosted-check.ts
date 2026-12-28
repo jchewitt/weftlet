@@ -1,5 +1,6 @@
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import type { GraphFactDetail } from '@weftlet/core';
+import { graphPredicates, type GraphFactDetail } from '@weftlet/core';
+import { validDigest } from '../application/delivery/contract.js';
 import { parseGraphFactRequest } from '../graph/discovery-request.js';
 import { graphReadPath } from '../infrastructure/graph-read-client.js';
 import { graphReadCredential, graphReadUrl } from '../infrastructure/graph-read-credential.js';
@@ -8,16 +9,29 @@ import { parseUniqueJson } from '../infrastructure/unique-json.js';
 import { withInspectionFile } from '../storage/inspection/read.js';
 
 const limit = 8 * 1024 * 1024;
-const digest = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const text = (value: unknown) => typeof value === 'string' && !!value.trim();
+
+function present(proof: GraphFactDetail) {
+  const { fact, snapshot } = proof;
+  if (proof.status !== 'present' || !fact || !text(proof.factId) || fact.id !== proof.factId ||
+      !text(snapshot?.snapshotId) || fact.snapshotId !== snapshot.snapshotId ||
+      !validDigest(snapshot.contentDigest) || !validDigest(snapshot.configurationDigest) ||
+      !Array.isArray(snapshot.scope) || !snapshot.scope.every(text) ||
+      typeof snapshot.commitSha !== 'string' || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(snapshot.commitSha))
+    return false;
+  const span = fact.provenance;
+  return [fact.subject, fact.object].every(node => text(node?.id) && text(node.kind) && text(node.label)) &&
+    graphPredicates.includes(fact.predicate) && text(fact.extractor?.id) && text(fact.extractor.version) &&
+    Number.isFinite(fact.confidence) && fact.confidence >= 0 && fact.confidence <= 1 &&
+    text(span?.path) && text(span.digest) && text(span.commitSha) && Number.isSafeInteger(span.startLine) &&
+    span.startLine >= 1 && Number.isSafeInteger(span.endLine) && span.endLine >= span.startLine;
+}
 
 async function reference(path: string) {
   const proof = await withInspectionFile(path, limit, async file =>
     parseUniqueJson((await file.readFile('utf8')).replace(/^\uFEFF/, ''))) as GraphFactDetail;
   const { fact, snapshot } = proof;
-  if (proof.status !== 'present' || !fact || fact.snapshotId !== snapshot.snapshotId || fact.id !== proof.factId ||
-      !fact.provenance || !fact.subject || !fact.object || !fact.predicate || !Array.isArray(snapshot.scope) ||
-      !digest(snapshot.contentDigest) || !digest(snapshot.configurationDigest) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(snapshot.commitSha))
-    throw Error('Invalid saved reference');
+  if (!present(proof) || !fact) throw Error('Invalid saved reference');
   const params = parseGraphFactRequest({ snapshotId: snapshot.snapshotId, factId: fact.id });
   const body = JSON.stringify({ method: 'graph.fact', params });
   if (Buffer.byteLength(body) > 32768) throw Error('Oversized selector');
@@ -51,7 +65,9 @@ async function check(path: string, url: URL, headers: Record<string, string>) {
           (result?.error === 'Generation lease unavailable or expired' ? 'lease' : 'http');
         return { http, category };
       }
-      const same = result?.status === 'present' && result.factId === expected.fact.id &&
+      if (result?.status === 'absent-from-snapshot') return { http, category: 'comparison' };
+      if (!present(result)) return { http, category: 'invalid-response' };
+      const same = result.factId === expected.fact.id &&
         (['snapshotId', 'commitSha', 'configurationDigest', 'contentDigest', 'scope'] as const)
           .every(key => isDeepStrictEqual(result.snapshot?.[key], expected.snapshot[key])) &&
         isDeepStrictEqual(result.fact, expected.fact);

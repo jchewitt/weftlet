@@ -2,7 +2,8 @@ import { HostedReadFailure } from '../../infrastructure/hosted-read-failure.js';
 import type { PublicationConnection } from './publication.js';
 
 function transportFailure(cause: unknown): never {
-  throw new HostedReadFailure('transport', 'Fuseki request failed', cause);
+  const timeout = cause instanceof Error && cause.name === 'TimeoutError';
+  throw new HostedReadFailure('transport', timeout ? 'Fuseki request timed out' : 'Fuseki request failed', cause);
 }
 
 type Row = Record<string, string>;
@@ -28,10 +29,14 @@ export class FusekiDataset implements PublicationConnection {
     }
     const bytes = await response.arrayBuffer().catch(transportFailure);
     this.readBytes += bytes.byteLength;
-    const result = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
-      results: { bindings: Record<string, { value: string }>[] };
-    };
-    return result.results.bindings.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v.value])));
+    try {
+      const result = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
+        results: { bindings: Record<string, { value: string }>[] };
+      };
+      return result.results.bindings.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v.value])));
+    } catch (cause) {
+      throw new HostedReadFailure('transport', 'Invalid Fuseki response', cause);
+    }
   }
   async update(query: string) {
     const response = await fetch(this.endpoint + '/update', {
