@@ -1,5 +1,16 @@
 # @weftlet/toolkit
 
+## 0.19.0
+
+### Minor Changes
+
+- 262cde0: Survey cache references and space, schedule owner-confirmed scope retirement after a grace period, and quarantine abandoned comparison workspaces under exclusive review. Rebuild a historical graph from a matching receipt and cached evidence without model calls. Preview and apply dataset-wide Fuseki history policies separately from offline compaction. Existing installations keep their current retention settings.
+
+### Patch Changes
+
+- 80e4c28: Recover an expired hosted reader lease once per read by reopening the identical verified generation. Monitor the startup reader through authenticated `GET /readyz` and compare independent saved assertions with `weftlet hosted check`. Reports distinguish lease, transport and evidence mismatches.
+- @weftlet/core@0.19.0
+
 ## 0.18.2
 
 ### Patch Changes
